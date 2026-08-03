@@ -1,0 +1,153 @@
+import React, { useState } from 'react';
+import { supabase } from '../utils/supabaseClient';
+import { Heart, Lock, User, AlertCircle } from 'lucide-react';
+
+export default function Auth({ onAuthSuccess }) {
+  const [isRegistering, setIsRegistering] = useState(false);
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+
+  const performAuthAction = async (e) => {
+    e.preventDefault();
+    const trimmedUser = username.trim();
+    const trimmedPass = password.trim();
+
+    if (!trimmedUser || trimmedPass.length < 6) {
+      setErrorMessage("Please enter a username and password (min 6 characters).");
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage('');
+
+    // Map username to a white-labeled email domain
+    const email = `${trimmedUser.toLowerCase()}@griefbridge.app`;
+
+    try {
+      if (isRegistering) {
+        // Sign Up
+        const { data, error } = await supabase.auth.signUp({
+          email,
+          password: trimmedPass
+        });
+        if (error) throw error;
+        if (data?.user) {
+          onAuthSuccess(data.user, data.session?.access_token || null);
+        }
+      } else {
+        // Sign In
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email,
+          password: trimmedPass
+        });
+        if (error) throw error;
+        if (data?.user) {
+          onAuthSuccess(data.user, data.session?.access_token || null);
+        }
+      }
+    } catch (error) {
+      console.error("Auth error:", error);
+      setErrorMessage(error.message || "An authentication error occurred.");
+      setIsLoading(false);
+    }
+  };
+
+  return (
+    <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '90vh', padding: '24px' }}>
+      <div className="card-tactile" style={{ maxWidth: '420px', width: '100%', padding: '32px' }}>
+        
+        {/* Logo and Greeting */}
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+          <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '50%', backgroundColor: 'var(--color-accent-tint)', color: 'var(--color-accent)', marginBottom: '12px' }}>
+            <Heart size={32} fill="currentColor" />
+          </div>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)', marginBottom: '8px' }}>GriefBridge</h2>
+          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)' }}>
+            {isRegistering ? "Create your private space" : "Welcome back to your memories"}
+          </p>
+        </div>
+
+        {/* Auth form */}
+        <form onSubmit={performAuthAction} style={{ display: 'flex', flexData: 'column', gap: '16px', flexDirection: 'column' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>Username</label>
+            <div style={{ position: 'relative' }}>
+              <span style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--color-accent)' }}>
+                <User size={18} />
+              </span>
+              <input 
+                id="authUsername"
+                type="text" 
+                className="input-premium" 
+                placeholder="Enter your username" 
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                style={{ paddingLeft: '38px' }}
+                disabled={isLoading}
+                autoCapitalize="none"
+                autoComplete="username"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>Password</label>
+            <div style={{ position: 'relative' }}>
+              <span style={{ position: 'absolute', left: '12px', top: '14px', color: 'var(--color-accent)' }}>
+                <Lock size={18} />
+              </span>
+              <input 
+                id="authPassword"
+                type="password" 
+                className="input-premium" 
+                placeholder="Enter your password" 
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                style={{ paddingLeft: '38px' }}
+                disabled={isLoading}
+                autoComplete="current-password"
+              />
+            </div>
+          </div>
+
+          {errorMessage && (
+            <div style={{ display: 'flex', gap: '8px', alignItems: 'center', padding: '10px', borderRadius: '8px', backgroundColor: 'oklch(92% 0.02 20)', color: 'var(--color-error)', fontSize: 'var(--text-xs)', marginTop: '4px' }}>
+              <AlertCircle size={16} />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          <button 
+            type="submit" 
+            className={`btn-premium ${isLoading ? 'is-loading' : ''}`}
+            disabled={!username || password.length < 6 || isLoading}
+            style={{ width: '100%', marginTop: '8px' }}
+          >
+            {isRegistering ? "Create Account" : "Sign In"}
+          </button>
+        </form>
+
+        {/* Toggle auth mode */}
+        <div style={{ textAlign: 'center', marginTop: '20px' }}>
+          <button 
+            onClick={() => {
+              setIsRegistering(!isRegistering);
+              setErrorMessage('');
+            }}
+            style={{ background: 'none', border: 'none', color: 'var(--color-accent)', fontWeight: 600, fontSize: 'var(--text-sm)', cursor: 'pointer' }}
+            disabled={isLoading}
+          >
+            {isRegistering ? "Already have an account? Sign In" : "New to GriefBridge? Register"}
+          </button>
+        </div>
+
+        <p style={{ textAlign: 'center', color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginTop: '24px', lineHeight: 1.4 }}>
+          By continuing, you agree to keep memories shared here respectful and private.
+        </p>
+
+      </div>
+    </div>
+  );
+}
