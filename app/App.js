@@ -45,15 +45,20 @@ function App() {
   useEffect(() => {
     if (phase === 'splash') {
       const timer = setTimeout(() => {
-        supabase.auth.getSession().then(({ data: { session } }) => {
-          if (session) {
-            setUser(session.user);
-            setToken(session.access_token);
-            fetchProfile(session.access_token, session.user.id);
-          } else {
+        supabase.auth.getSession()
+          .then(({ data: { session } = {} }) => {
+            if (session) {
+              setUser(session.user);
+              setToken(session.access_token);
+              fetchProfile(session.access_token, session.user.id);
+            } else {
+              setPhase('onboarding');
+            }
+          })
+          .catch((err) => {
+            console.error("Session fetch error:", err);
             setPhase('onboarding');
-          }
-        });
+          });
       }, 2000);
       return () => clearTimeout(timer);
     }
