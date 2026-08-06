@@ -24,6 +24,7 @@ jobs:
       - name: 📦 Install E2E Dependencies
         run: |
           cd e2e-tests
+          npm config set legacy-peer-deps true
           npm install --legacy-peer-deps
 
       - name: 🔌 Start Mock Backend Server
