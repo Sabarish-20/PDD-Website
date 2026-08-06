@@ -22,12 +22,12 @@ jobs:
           node-version: '20'
 
       - name: 📦 Install Root Dependencies
-        run: npm ci || npm install
+        run: npm install --legacy-peer-deps
 
       - name: 📦 Install E2E Test Dependencies
         run: |
           cd e2e-tests
-          npm ci || npm install
+          npm install --legacy-peer-deps
 
       - name: 🌐 1. Execute Selenium Web E2E Test Suite
         run: |
