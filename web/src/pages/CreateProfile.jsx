@@ -1,11 +1,7 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Image, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { Heart, Upload, Plus, X, Check, Volume2 } from 'lucide-react-native';
+import { Heart, Upload, Plus, X, Check, Volume2 } from 'lucide-react';
 import { cloneVoice } from '../utils/voiceClient';
-import { useTheme } from '../theme/theme';
-import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
 
 const RELATIONSHIPS = ["Parent", "Spouse", "Child", "Friend", "Other"];
 const TRAITS = ["Funny", "Serious", "Warm", "Wise", "Energetic", "Calm"];
@@ -13,77 +9,46 @@ const LOVE_LANGUAGES = ["Words", "Hugs", "Acts", "Gifts"];
 const GENDERS = ["Male", "Female", "Other"];
 
 export default function CreateProfile({ token, user, onProfileCreated }) {
-  const { colors, typography, spacing } = useTheme();
-  
   const [fullName, setFullName] = useState('');
   const [relationship, setRelationship] = useState('Parent');
   const [gender, setGender] = useState('Male');
-  
   const [selectedTraits, setSelectedTraits] = useState([]);
   const [alwaysSaid, setAlwaysSaid] = useState('');
   const [loveLanguage, setLoveLanguage] = useState('Words');
-  
   const [topicsInput, setTopicsInput] = useState('');
   const [topicsLoved, setTopicsLoved] = useState([]);
-  
   const [profilePhotoUrl, setProfilePhotoUrl] = useState('');
   const [voiceFileName, setVoiceFileName] = useState('');
   const [voiceFileBase64, setVoiceFileBase64] = useState('');
   const [description, setDescription] = useState('');
-  
   const [isLoading, setIsLoading] = useState(false);
   const [loadingText, setLoadingText] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
 
-  // Handle Photo Picker
-  const handlePhotoUpload = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        alert('Permission to access camera roll is required!');
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        const base64Data = asset.base64 
-          ? `data:image/jpeg;base64,${asset.base64}`
-          : asset.uri;
-        setProfilePhotoUrl(base64Data);
-      }
-    } catch (e) {
-      console.warn("Photo upload error:", e);
+  const handlePhotoUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setProfilePhotoUrl(reader.result);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  // Handle Voice Picker
-  const handleVoiceUpload = async () => {
-    try {
-      const result = await DocumentPicker.getDocumentAsync({
-        type: 'audio/*',
-        copyToCacheDirectory: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
-        setVoiceFileName(asset.name);
-        // On mobile, pass the local URI; on web, it can be the data URL / base64
-        setVoiceFileBase64(asset.uri);
-      }
-    } catch (e) {
-      console.warn("Voice upload error:", e);
+  const handleVoiceFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setVoiceFileName(file.name);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setVoiceFileBase64(reader.result);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  const handleToggleTrait = (trait) => {
+  const toggleTrait = (trait) => {
     if (selectedTraits.includes(trait)) {
       setSelectedTraits(selectedTraits.filter(t => t !== trait));
     } else {
@@ -91,7 +56,7 @@ export default function CreateProfile({ token, user, onProfileCreated }) {
     }
   };
 
-  const handleAddTopic = () => {
+  const addTopic = () => {
     const trimmed = topicsInput.trim();
     if (trimmed && !topicsLoved.includes(trimmed)) {
       setTopicsLoved([...topicsLoved, trimmed]);
@@ -99,494 +64,225 @@ export default function CreateProfile({ token, user, onProfileCreated }) {
     }
   };
 
-  const handleRemoveTopic = (topic) => {
+  const removeTopic = (topic) => {
     setTopicsLoved(topicsLoved.filter(t => t !== topic));
   };
 
-  const handleSaveProfile = async () => {
-    if (!fullName.trim()) return;
+  const handleSaveProfile = async (e) => {
+    if (e) e.preventDefault();
+    if (!fullName.trim()) {
+      setErrorMessage("Please enter a name for the person you are remembering.");
+      return;
+    }
 
     setIsLoading(true);
     setErrorMessage('');
     setLoadingText('Saving memory profile...');
 
-    let voiceId = null;
-
-    if (voiceFileBase64) {
-      setLoadingText('Cloning voice on engine...');
-      voiceId = await cloneVoice(fullName.trim(), voiceFileBase64, voiceFileName);
-    }
-
-    setLoadingText('Saving to Supabase...');
-
-    const profileData = {
-      user_id: user.id,
-      full_name: fullName.trim(),
-      relationship,
-      gender,
-      profile_photo_url: profilePhotoUrl, 
-      personality_traits: selectedTraits,
-      always_said: alwaysSaid.trim(),
-      love_language: loveLanguage,
-      topics_loved: topicsLoved,
-      voice_id: voiceId,
-      description: description.trim(),
-    };
-
     try {
+      let createdVoiceId = null;
+
+      if (voiceFileBase64) {
+        setLoadingText('Processing voice recording sample...');
+        const voiceResult = await cloneVoice(fullName, voiceFileBase64);
+        if (voiceResult && voiceResult.voice_id) {
+          createdVoiceId = voiceResult.voice_id;
+        }
+      }
+
+      const newProfile = {
+        user_id: user.id,
+        full_name: fullName.trim(),
+        relationship,
+        gender,
+        profile_photo_url: profilePhotoUrl,
+        personality_traits: selectedTraits,
+        always_said: alwaysSaid.trim(),
+        love_language: loveLanguage,
+        topics_loved: topicsLoved,
+        voice_id: createdVoiceId,
+        description: description.trim(),
+      };
+
       const { data, error } = await supabase
         .from('profiles')
-        .insert([profileData])
+        .insert([newProfile])
         .select()
         .single();
 
       if (error) throw error;
+
       onProfileCreated(data);
-    } catch (error) {
-      console.error("Save profile error:", error);
-      setErrorMessage(error.message || "Could not save profile. Check database connections.");
+    } catch (err) {
+      console.error("Save profile error:", err);
+      setErrorMessage(err.message || "Failed to create profile.");
       setIsLoading(false);
     }
   };
 
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.paper,
-    },
-    scrollContent: {
-      padding: spacing.s5,
-      alignItems: 'center',
-      paddingBottom: spacing.s16,
-    },
-    card: {
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      padding: spacing.s6,
-      width: '100%',
-      maxWidth: 600,
-    },
-    title: {
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      fontSize: typography.xxl,
-      fontWeight: 'bold',
-      color: colors.ink,
-      marginBottom: spacing.s5,
-      textAlign: 'center',
-    },
-    sectionTitle: {
-      fontSize: typography.sm,
-      fontWeight: '700',
-      color: colors.accent,
-      marginBottom: spacing.s3,
-    },
-    avatarUploadContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s4,
-      borderBottomColor: colors.border,
-      borderBottomWidth: 1,
-      paddingBottom: spacing.s5,
-      marginBottom: spacing.s5,
-    },
-    avatarPreview: {
-      width: 80,
-      height: 80,
-      borderRadius: 40,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      overflow: 'hidden',
-    },
-    avatarImage: {
-      width: '100%',
-      height: '100%',
-    },
-    avatarText: {
-      color: colors.inkMuted,
-      fontSize: typography.lg,
-      fontWeight: 'bold',
-    },
-    uploadButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s2,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      paddingVertical: spacing.s2,
-      paddingHorizontal: spacing.s4,
-      borderRadius: 8,
-    },
-    uploadButtonText: {
-      color: colors.ink,
-      fontSize: typography.xs,
-      fontWeight: '600',
-    },
-    uploadSubtext: {
-      color: colors.inkMuted,
-      fontSize: 10,
-      marginTop: spacing.s1,
-    },
-    formGroup: {
-      marginBottom: spacing.s4,
-    },
-    label: {
-      fontSize: typography.xs,
-      fontWeight: '600',
-      color: colors.inkMuted,
-      marginBottom: spacing.s2,
-    },
-    input: {
-      backgroundColor: colors.paper,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 12,
-      paddingVertical: Platform.OS === 'ios' ? spacing.s3 : spacing.s2,
-      paddingHorizontal: spacing.s4,
-      fontSize: typography.base,
-      color: colors.ink,
-    },
-    textArea: {
-      minHeight: 80,
-      textAlignVertical: 'top',
-    },
-    rowSelector: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s2,
-    },
-    selectorItem: {
-      paddingVertical: spacing.s2,
-      paddingHorizontal: spacing.s4,
-      borderRadius: 20,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.paper,
-    },
-    selectorItemActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
-    },
-    selectorText: {
-      fontSize: typography.xs,
-      color: colors.ink,
-      fontWeight: '500',
-    },
-    selectorTextActive: {
-      color: '#ffffff',
-    },
-    topicsContainer: {
-      flexDirection: 'row',
-      gap: spacing.s2,
-      marginBottom: spacing.s3,
-    },
-    topicInput: {
-      flex: 1,
-    },
-    topicAddButton: {
-      backgroundColor: colors.accent,
-      justifyContent: 'center',
-      alignItems: 'center',
-      paddingHorizontal: spacing.s4,
-      borderRadius: 12,
-    },
-    tagsContainer: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s2,
-      marginTop: spacing.s2,
-    },
-    tag: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s1,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      paddingVertical: 4,
-      paddingHorizontal: 10,
-    },
-    tagText: {
-      fontSize: typography.xs,
-      color: colors.ink,
-    },
-    voiceRow: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s3,
-    },
-    successText: {
-      color: colors.success,
-      fontSize: typography.xs,
-      fontWeight: '600',
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-    },
-    divider: {
-      borderTopColor: colors.border,
-      borderTopWidth: 1,
-      paddingTop: spacing.s5,
-      marginTop: spacing.s5,
-    },
-    errorBox: {
-      padding: spacing.s3,
-      borderRadius: 8,
-      backgroundColor: colors.accentTint,
-      color: colors.error,
-      fontSize: typography.sm,
-      textAlign: 'center',
-      marginVertical: spacing.s2,
-    },
-    submitButton: {
-      backgroundColor: colors.accent,
-      padding: spacing.s3,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: '100%',
-    },
-    submitButtonText: {
-      color: '#ffffff',
-      fontWeight: 'bold',
-      fontSize: typography.sm,
-    }
-  });
-
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
-      <View style={styles.card}>
-        <Text style={styles.title}>Create Memory Profile</Text>
+    <div className="app-container" style={{ padding: '32px 24px', alignItems: 'center', minHeight: '100vh', backgroundColor: 'var(--color-paper)' }}>
+      <div className="card-tactile" style={{ maxWidth: '640px', width: '100%', padding: '32px' }}>
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+          <div style={{ display: 'inline-flex', padding: '12px', borderRadius: '50%', backgroundColor: 'var(--color-accent-tint)', color: 'var(--color-accent)', marginBottom: '12px' }}>
+            <Heart size={32} fill="currentColor" />
+          </div>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-2xl)', color: 'var(--color-ink)' }}>
+            Create Memory Profile
+          </h2>
+          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
+            Honor their memory by setting up their profile space.
+          </p>
+        </div>
 
-        {/* Photo Upload */}
-        <View style={styles.avatarUploadContainer}>
-          <View style={styles.avatarPreview}>
-            {profilePhotoUrl ? (
-              <Image source={{ uri: profilePhotoUrl }} style={styles.avatarImage} />
-            ) : (
-              <Text style={styles.avatarText}>GB</Text>
-            )}
-          </View>
-          <View>
-            <TouchableOpacity style={styles.uploadButton} onPress={handlePhotoUpload}>
-              <Upload size={14} color={colors.ink} />
-              <Text style={styles.uploadButtonText}>Upload Photo</Text>
-            </TouchableOpacity>
-            <Text style={styles.uploadSubtext}>For the person who passed away</Text>
-          </View>
-        </View>
+        <form onSubmit={handleSaveProfile} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+          {/* Photo Upload */}
+          <div style={{ textAlign: 'center' }}>
+            <div style={{ width: '96px', height: '96px', borderRadius: '50%', margin: '0 auto 12px', overflow: 'hidden', backgroundColor: 'var(--color-paper-3)', border: '2px dashed var(--color-border)', display: 'flex', alignItems: 'center', justifyContent: 'center', position: 'relative' }}>
+              {profilePhotoUrl ? (
+                <img src={profilePhotoUrl} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              ) : (
+                <Upload size={28} style={{ color: 'var(--color-ink-muted)' }} />
+              )}
+            </div>
+            <label className="btn-premium-secondary" style={{ display: 'inline-flex', cursor: 'pointer', padding: '6px 16px', fontSize: 'var(--text-xs)' }}>
+              <span>{profilePhotoUrl ? "Change Photo" : "Upload Photo"}</span>
+              <input type="file" accept="image/*" onChange={handlePhotoUpload} style={{ display: 'none' }} />
+            </label>
+          </div>
 
-        {/* Basics */}
-        <View style={styles.formGroup}>
-          <Text style={styles.sectionTitle}>Basics</Text>
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Full Name</Text>
-            <TextInput 
-              style={styles.input}
-              placeholder="Enter their full name"
-              placeholderTextColor={colors.inkMuted}
+          {/* Full Name */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Full Name *
+            </label>
+            <input
+              type="text"
+              className="input-premium"
+              placeholder="e.g. Eleanor Vance"
               value={fullName}
-              onChangeText={setFullName}
-              editable={!isLoading}
+              onChange={(e) => setFullName(e.target.value)}
+              required
             />
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Biography / Description</Text>
-            <TextInput 
-              style={[styles.input, styles.textArea]}
-              placeholder="Describe their life history, personality quirks, or memory details to guide AI conversation..."
-              placeholderTextColor={colors.inkMuted}
-              value={description}
-              onChangeText={setDescription}
-              multiline
-              numberOfLines={3}
-              editable={!isLoading}
-            />
-          </View>
+          </div>
 
           {/* Relationship */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Relationship</Text>
-            <View style={styles.rowSelector}>
-              {RELATIONSHIPS.map(rel => {
-                const active = relationship === rel;
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Relationship
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {RELATIONSHIPS.map(rel => (
+                <button
+                  type="button"
+                  key={rel}
+                  onClick={() => setRelationship(rel)}
+                  className={`btn-premium-secondary ${relationship === rel ? 'is-active' : ''}`}
+                  style={{
+                    backgroundColor: relationship === rel ? 'var(--color-accent)' : 'var(--color-paper-2)',
+                    color: relationship === rel ? '#fff' : 'var(--color-ink)',
+                    padding: '6px 14px',
+                    fontSize: 'var(--text-xs)'
+                  }}
+                >
+                  {rel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Personality Traits */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Personality Traits
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {TRAITS.map(trait => {
+                const isSelected = selectedTraits.includes(trait);
                 return (
-                  <TouchableOpacity 
-                    key={rel} 
-                    style={[styles.selectorItem, active && styles.selectorItemActive]}
-                    onPress={() => setRelationship(rel)}
-                    disabled={isLoading}
+                  <button
+                    type="button"
+                    key={trait}
+                    onClick={() => toggleTrait(trait)}
+                    className="btn-premium-secondary"
+                    style={{
+                      backgroundColor: isSelected ? 'var(--color-accent-tint)' : 'var(--color-paper-2)',
+                      color: isSelected ? 'var(--color-accent)' : 'var(--color-ink)',
+                      borderColor: isSelected ? 'var(--color-accent)' : 'var(--color-border)',
+                      padding: '6px 12px',
+                      fontSize: 'var(--text-xs)'
+                    }}
                   >
-                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{rel}</Text>
-                  </TouchableOpacity>
+                    {isSelected && <Check size={12} style={{ marginRight: '4px' }} />}
+                    {trait}
+                  </button>
                 );
               })}
-            </View>
-          </View>
+            </div>
+          </div>
 
-          {/* Gender */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Gender</Text>
-            <View style={styles.rowSelector}>
-              {GENDERS.map(g => {
-                const active = gender === g;
-                return (
-                  <TouchableOpacity 
-                    key={g} 
-                    style={[styles.selectorItem, active && styles.selectorItemActive]}
-                    onPress={() => setGender(g)}
-                    disabled={isLoading}
-                  >
-                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{g}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-        </View>
-
-        {/* Personality Traits */}
-        <View style={styles.divider}>
-          <Text style={styles.sectionTitle}>Personality & Traits</Text>
-          
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Select Personality Traits</Text>
-            <View style={styles.rowSelector}>
-              {TRAITS.map(t => {
-                const active = selectedTraits.includes(t);
-                return (
-                  <TouchableOpacity 
-                    key={t} 
-                    style={[styles.selectorItem, active && styles.selectorItemActive]}
-                    onPress={() => handleToggleTrait(t)}
-                    disabled={isLoading}
-                  >
-                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{t}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
-
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>What did they always say?</Text>
-            <TextInput 
-              style={[styles.input, { minHeight: 50 }]}
-              placeholder="e.g. 'Everything happens for a reason' or 'Keep smiling'"
-              placeholderTextColor={colors.inkMuted}
+          {/* Always Said */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Phrase They Always Said
+            </label>
+            <input
+              type="text"
+              className="input-premium"
+              placeholder='e.g. "Everything works out in the end."'
               value={alwaysSaid}
-              onChangeText={setAlwaysSaid}
-              multiline
-              numberOfLines={2}
-              editable={!isLoading}
+              onChange={(e) => setAlwaysSaid(e.target.value)}
             />
-          </View>
+          </div>
 
-          {/* Love Language */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>Love Language</Text>
-            <View style={styles.rowSelector}>
-              {LOVE_LANGUAGES.map(l => {
-                const active = loveLanguage === l;
-                return (
-                  <TouchableOpacity 
-                    key={l} 
-                    style={[styles.selectorItem, active && styles.selectorItemActive]}
-                    onPress={() => setLoveLanguage(l)}
-                    disabled={isLoading}
-                  >
-                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{l}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </View>
-          </View>
+          {/* Voice Sample Upload */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Voice Audio Sample (Optional)
+            </label>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <label className="btn-premium-secondary" style={{ cursor: 'pointer', padding: '8px 16px', fontSize: 'var(--text-xs)' }}>
+                <Volume2 size={16} style={{ marginRight: '6px' }} />
+                <span>Upload Audio</span>
+                <input type="file" accept="audio/*" onChange={handleVoiceFileUpload} style={{ display: 'none' }} />
+              </label>
+              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)' }}>
+                {voiceFileName || "No audio file selected"}
+              </span>
+            </div>
+          </div>
 
-          {/* Topics Loved */}
-          <View style={styles.formGroup}>
-            <Text style={styles.label}>What topics did they love?</Text>
-            <View style={styles.topicsContainer}>
-              <TextInput 
-                style={[styles.input, styles.topicInput]}
-                placeholder="e.g. Cricket, Gardening, Jazz"
-                placeholderTextColor={colors.inkMuted}
-                value={topicsInput}
-                onChangeText={setTopicsInput}
-                onSubmitEditing={handleAddTopic}
-                editable={!isLoading}
-              />
-              <TouchableOpacity style={styles.topicAddButton} onPress={handleAddTopic} disabled={isLoading}>
-                <Plus size={16} color="#ffffff" />
-              </TouchableOpacity>
-            </View>
+          {/* Description / Biography */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Brief Biography / Notes
+            </label>
+            <textarea
+              className="input-premium"
+              rows={3}
+              placeholder="Share a few words about their life, passions, and spirit..."
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              style={{ resize: 'vertical' }}
+            />
+          </div>
 
-            {topicsLoved.length > 0 ? (
-              <View style={styles.tagsContainer}>
-                {topicsLoved.map(topic => (
-                  <View key={topic} style={styles.tag}>
-                    <Text style={styles.tagText}>{topic}</Text>
-                    <TouchableOpacity onPress={() => handleRemoveTopic(topic)}>
-                      <X size={12} color={colors.error} />
-                    </TouchableOpacity>
-                  </View>
-                ))}
-              </View>
-            ) : null}
-          </View>
-        </View>
+          {errorMessage && (
+            <div style={{ padding: '10px 14px', borderRadius: '8px', backgroundColor: 'var(--color-accent-tint)', color: 'var(--color-error)', fontSize: 'var(--text-xs)' }}>
+              {errorMessage}
+            </div>
+          )}
 
-        {/* Voice Cloning */}
-        <View style={styles.divider}>
-          <Text style={styles.sectionTitle}>Voice Cloning</Text>
-          <Text style={[styles.uploadSubtext, { marginBottom: spacing.s3 }]}>
-            Upload a short audio sample of their voice to clone it for simulated conversations.
-          </Text>
-
-          <View style={styles.voiceRow}>
-            <TouchableOpacity style={styles.uploadButton} onPress={handleVoiceUpload} disabled={isLoading}>
-              <Volume2 size={14} color={colors.ink} />
-              <Text style={styles.uploadButtonText}>
-                {voiceFileName ? "Change Audio File" : "Upload Audio (.mp3, .m4a)"}
-              </Text>
-            </TouchableOpacity>
-
-            {voiceFileName ? (
-              <Text style={styles.successText}>
-                <Check size={14} color={colors.success} /> {voiceFileName.substring(0, 15)}...
-              </Text>
-            ) : null}
-          </View>
-        </View>
-
-        {errorMessage ? (
-          <Text style={styles.errorBox}>{errorMessage}</Text>
-        ) : null}
-
-        <View style={styles.divider}>
-          <TouchableOpacity 
-            style={[styles.submitButton, { opacity: (!fullName || isLoading) ? 0.6 : 1 }]}
-            onPress={handleSaveProfile}
-            disabled={!fullName || isLoading}
+          <button
+            type="submit"
+            className="btn-premium"
+            style={{ width: '100%', marginTop: '12px', padding: '12px' }}
+            disabled={isLoading || !fullName.trim()}
           >
-            {isLoading ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator color="#ffffff" />
-                <Text style={styles.submitButtonText}>{loadingText}</Text>
-              </View>
-            ) : (
-              <Text style={styles.submitButtonText}>Create Profile & Continue</Text>
-            )}
-          </TouchableOpacity>
-        </View>
-
-      </View>
-    </ScrollView>
+            {isLoading ? loadingText : "Save Profile & Enter Space"}
+          </button>
+        </form>
+      </div>
+    </div>
   );
 }

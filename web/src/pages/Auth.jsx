@@ -1,18 +1,16 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { Heart, Lock, User, AlertCircle } from 'lucide-react-native';
-import { useTheme } from '../theme/theme';
+import { Heart, Lock, User, AlertCircle } from 'lucide-react';
 
 export default function Auth({ onAuthSuccess }) {
-  const { colors, typography, spacing } = useTheme();
   const [isRegistering, setIsRegistering] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
 
-  const performAuthAction = async () => {
+  const performAuthAction = async (e) => {
+    if (e) e.preventDefault();
     const trimmedUser = username.trim();
     const trimmedPass = password.trim();
 
@@ -56,222 +54,97 @@ export default function Auth({ onAuthSuccess }) {
     }
   };
 
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.paper,
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: spacing.s6,
-    },
-    card: {
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      padding: spacing.s6,
-      width: '100%',
-      maxWidth: 420,
-      shadowColor: colors.ink,
-      shadowOffset: { width: 0, height: 4 },
-      shadowOpacity: 0.1,
-      shadowRadius: 12,
-      elevation: 4,
-    },
-    logoContainer: {
-      alignItems: 'center',
-      marginBottom: spacing.s6,
-    },
-    logoIcon: {
-      padding: spacing.s3,
-      borderRadius: 100,
-      backgroundColor: colors.accentTint,
-      marginBottom: spacing.s3,
-    },
-    title: {
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      fontSize: typography.xxl,
-      fontWeight: 'bold',
-      color: colors.ink,
-      marginBottom: spacing.s1,
-      textAlign: 'center',
-    },
-    subtitle: {
-      fontSize: typography.sm,
-      color: colors.inkMuted,
-      textAlign: 'center',
-    },
-    form: {
-      gap: spacing.s4,
-    },
-    label: {
-      fontSize: typography.xs,
-      fontWeight: '600',
-      color: colors.inkMuted,
-      marginBottom: spacing.s2,
-    },
-    inputWrapper: {
-      position: 'relative',
-      flexDirection: 'row',
-      alignItems: 'center',
-    },
-    inputIcon: {
-      position: 'absolute',
-      left: 12,
-      zIndex: 10,
-    },
-    input: {
-      width: '100%',
-      backgroundColor: colors.paper,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 12,
-      paddingVertical: Platform.OS === 'ios' ? spacing.s3 : spacing.s2,
-      paddingLeft: 42,
-      paddingRight: spacing.s4,
-      fontSize: typography.base,
-      color: colors.ink,
-    },
-    errorContainer: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s2,
-      padding: spacing.s2,
-      borderRadius: 8,
-      backgroundColor: colors.accentTint,
-      marginTop: spacing.s1,
-    },
-    errorText: {
-      color: colors.error,
-      fontSize: typography.xs,
-      flex: 1,
-    },
-    button: {
-      backgroundColor: colors.accent,
-      padding: spacing.s3,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.s2,
-    },
-    buttonText: {
-      color: '#ffffff',
-      fontWeight: 'bold',
-      fontSize: typography.sm,
-    },
-    toggleButton: {
-      marginTop: spacing.s5,
-      alignItems: 'center',
-    },
-    toggleButtonText: {
-      color: colors.accent,
-      fontWeight: '600',
-      fontSize: typography.sm,
-    },
-    disclaimer: {
-      textAlign: 'center',
-      color: colors.inkMuted,
-      fontSize: typography.xs,
-      marginTop: spacing.s6,
-      lineHeight: 18,
-    }
-  });
-
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'} 
-      style={styles.container}
-    >
-      <ScrollView contentContainerStyle={{flexGrow: 1, justifyContent: 'center', width: '100%', alignItems: 'center'}} keyboardShouldPersistTaps="handled">
-        <View style={styles.card}>
-          <View style={styles.logoContainer}>
-            <View style={styles.logoIcon}>
-              <Heart size={32} color={colors.accent} fill={colors.accent} />
-            </View>
-            <Text style={styles.title}>GriefBridge</Text>
-            <Text style={styles.subtitle}>
-              {isRegistering ? "Create your private space" : "Welcome back to your memories"}
-            </Text>
-          </View>
+    <div className="app-container" style={{ justifyContent: 'center', alignItems: 'center', minHeight: '100vh', padding: '24px', backgroundColor: 'var(--color-paper)' }}>
+      <div className="card-tactile" style={{ maxWidth: '420px', width: '100%', padding: '32px' }}>
+        <div style={{ textAlign: 'center', marginBottom: '24px' }}>
+          <div style={{ display: 'inline-flex', padding: '14px', borderRadius: '50%', backgroundColor: 'var(--color-accent-tint)', color: 'var(--color-accent)', marginBottom: '12px' }}>
+            <Heart size={36} fill="currentColor" />
+          </div>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-3xl)', color: 'var(--color-ink)', marginBottom: '4px' }}>
+            GriefBridge
+          </h2>
+          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)' }}>
+            {isRegistering ? "Create your private memory space" : "Welcome back to your memories"}
+          </p>
+        </div>
 
-          <View style={styles.form}>
-            <View>
-              <Text style={styles.label}>Username</Text>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputIcon}>
-                  <User size={18} color={colors.accent} />
-                </View>
-                <TextInput 
-                  style={styles.input}
-                  placeholder="Enter your username"
-                  placeholderTextColor={colors.inkMuted}
-                  value={username}
-                  onChangeText={setUsername}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!isLoading}
-                />
-              </View>
-            </View>
+        <form onSubmit={performAuthAction} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Username
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <User size={18} style={{ position: 'absolute', left: '12px', color: 'var(--color-accent)' }} />
+              <input
+                type="text"
+                className="input-premium"
+                style={{ paddingLeft: '40px' }}
+                placeholder="Enter your username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                disabled={isLoading}
+                autoCapitalize="none"
+                required
+              />
+            </div>
+          </div>
 
-            <View>
-              <Text style={styles.label}>Password</Text>
-              <View style={styles.inputWrapper}>
-                <View style={styles.inputIcon}>
-                  <Lock size={18} color={colors.accent} />
-                </View>
-                <TextInput 
-                  style={styles.input}
-                  placeholder="Enter your password"
-                  placeholderTextColor={colors.inkMuted}
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  editable={!isLoading}
-                />
-              </View>
-            </View>
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Password
+            </label>
+            <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Lock size={18} style={{ position: 'absolute', left: '12px', color: 'var(--color-accent)' }} />
+              <input
+                type="password"
+                className="input-premium"
+                style={{ paddingLeft: '40px' }}
+                placeholder="Enter your password (min 6 characters)"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                disabled={isLoading}
+                minLength={6}
+                required
+              />
+            </div>
+          </div>
 
-            {errorMessage ? (
-              <View style={styles.errorContainer}>
-                <AlertCircle size={16} color={colors.error} />
-                <Text style={styles.errorText}>{errorMessage}</Text>
-              </View>
-            ) : null}
+          {errorMessage && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '10px 14px', borderRadius: '8px', backgroundColor: 'var(--color-accent-tint)', color: 'var(--color-error)', fontSize: 'var(--text-xs)' }}>
+              <AlertCircle size={16} />
+              <span>{errorMessage}</span>
+            </div>
+          )}
 
-            <TouchableOpacity 
-              style={[styles.button, { opacity: (!username || password.length < 6 || isLoading) ? 0.6 : 1 }]}
-              onPress={performAuthAction}
-              disabled={!username || password.length < 6 || isLoading}
-            >
-              {isLoading ? (
-                <ActivityIndicator color="#fff" />
-              ) : (
-                <Text style={styles.buttonText}>{isRegistering ? "Create Account" : "Sign In"}</Text>
-              )}
-            </TouchableOpacity>
-          </View>
+          <button
+            type="submit"
+            className="btn-premium"
+            style={{ width: '100%', marginTop: '8px', padding: '12px' }}
+            disabled={!username || password.length < 6 || isLoading}
+          >
+            {isLoading ? "Authenticating..." : (isRegistering ? "Create Account" : "Sign In")}
+          </button>
+        </form>
 
-          <TouchableOpacity 
-            style={styles.toggleButton} 
-            onPress={() => {
+        <div style={{ textAlign: 'center', marginTop: '20px' }}>
+          <button
+            type="button"
+            style={{ background: 'none', border: 'none', color: 'var(--color-accent)', fontWeight: 600, fontSize: 'var(--text-sm)', cursor: 'pointer' }}
+            onClick={() => {
               setIsRegistering(!isRegistering);
               setErrorMessage('');
             }}
             disabled={isLoading}
           >
-            <Text style={styles.toggleButtonText}>
-              {isRegistering ? "Already have an account? Sign In" : "New to GriefBridge? Register"}
-            </Text>
-          </TouchableOpacity>
+            {isRegistering ? "Already have an account? Sign In" : "New to GriefBridge? Register"}
+          </button>
+        </div>
 
-          <Text style={styles.disclaimer}>
-            By continuing, you agree to keep memories shared here respectful and private.
-          </Text>
-        </View>
-      </ScrollView>
-    </KeyboardAvoidingView>
+        <p style={{ textAlign: 'center', color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginTop: '24px', lineHeight: '1.5' }}>
+          By continuing, you agree to keep memories shared here respectful and private.
+        </p>
+      </div>
+    </div>
   );
 }
