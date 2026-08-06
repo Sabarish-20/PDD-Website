@@ -1,11 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Image, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { generateAIResponse } from '../utils/geminiClient';
-import { supabase } from '../utils/supabaseClient';
-import { Send, Volume2, VolumeX, Sparkles, Paperclip, X, User } from 'lucide-react-native';
+import { Send, Volume2, VolumeX, Sparkles, Paperclip, X, User } from 'lucide-react';
 import { playSpeech } from '../utils/voiceClient';
-import { useTheme } from '../theme/theme';
-import * as ImagePicker from 'expo-image-picker';
 
 const STARTERS = [
   "Tell me a comforting memory.",
@@ -15,22 +11,16 @@ const STARTERS = [
 ];
 
 export default function PersonalityChat({ profile, memories }) {
-  const { colors, typography, spacing } = useTheme();
-  
   const [messages, setMessages] = useState([]);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
-  const [attachment, setAttachment] = useState(null); // { base64, mimeType, name, uri }
+  const [attachment, setAttachment] = useState(null);
   const [playingMessageId, setPlayingMessageId] = useState(null);
   
-  const scrollViewRef = useRef(null);
-  const activeSoundRef = useRef(null);
+  const messagesEndRef = useRef(null);
 
-  // Scroll to bottom when messages update
   useEffect(() => {
-    setTimeout(() => {
-      scrollViewRef.current?.scrollToEnd({ animated: true });
-    }, 100);
+    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, isTyping]);
 
   const handleSend = async (textToSend) => {
@@ -39,13 +29,11 @@ export default function PersonalityChat({ profile, memories }) {
 
     setInputText('');
     
-    // Add user message
     const userMessage = {
       id: Math.random().toString(),
       role: 'user',
       text,
       mediaBase64: attachment?.base64 || null,
-      mediaMimeType: attachment?.mimeType || null,
       mediaUri: attachment?.uri || null,
       timestamp: Date.now()
     };
@@ -58,474 +46,190 @@ export default function PersonalityChat({ profile, memories }) {
       const chatHistoryForAPI = messages.map(m => ({
         role: m.role,
         text: m.text,
-        mediaBase64: m.mediaBase64,
-        mediaMimeType: m.mediaMimeType
       }));
 
-      // Call Gemini API client
-      const response = await generateAIResponse({
+      const aiReplyText = await generateAIResponse(
         profile,
-        memories,
-        history: chatHistoryForAPI,
-        userInput: text,
-        mediaBase64: userMessage.mediaBase64,
-        mediaMimeType: userMessage.mediaMimeType
-      });
+        memories || [],
+        chatHistoryForAPI,
+        text,
+        userMessage.mediaBase64,
+        userMessage.mediaMimeType
+      );
 
-      // Add AI Response
-      const modelMessage = {
+      const aiMessage = {
         id: Math.random().toString(),
         role: 'model',
-        text: response,
+        text: aiReplyText,
         timestamp: Date.now()
       };
 
-      setMessages(prev => [...prev, modelMessage]);
+      setMessages(prev => [...prev, aiMessage]);
     } catch (err) {
-      console.error("Chat generation failed:", err);
+      console.error("Chat error:", err);
+      setMessages(prev => [
+        ...prev,
+        {
+          id: Math.random().toString(),
+          role: 'model',
+          text: "I'm right here with you in spirit. Let's take a peaceful moment together.",
+          timestamp: Date.now()
+        }
+      ]);
     } finally {
       setIsTyping(false);
     }
   };
 
-  const handleAttachment = async () => {
-    try {
-      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (status !== 'granted') {
-        alert('Permission is required to attach images!');
-        return;
-      }
-
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
-        allowsEditing: true,
-        quality: 0.6,
-        base64: true,
-      });
-
-      if (!result.canceled && result.assets && result.assets.length > 0) {
-        const asset = result.assets[0];
+  const handleAttachment = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      const reader = new FileReader();
+      reader.onloadend = () => {
         setAttachment({
-          base64: asset.base64,
-          mimeType: asset.mimeType || 'image/jpeg',
-          name: asset.fileName || 'photo.jpg',
-          uri: asset.uri
+          base64: reader.result,
+          uri: reader.result,
+          name: file.name
         });
-      }
-    } catch (e) {
-      console.warn("Attachment error:", e);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  // Text-To-Speech (TTS)
-  const handlePlayTTS = async (message) => {
-    if (playingMessageId === message.id) {
-      if (activeSoundRef.current) {
-        if (Platform.OS === 'web') {
-          activeSoundRef.current.pause();
-        } else {
-          activeSoundRef.current.stopAsync();
-        }
-        activeSoundRef.current = null;
-      }
+  const handleAudioPlayback = async (msgId, text) => {
+    if (playingMessageId === msgId) {
       setPlayingMessageId(null);
-      return;
-    }
-
-    if (activeSoundRef.current) {
-      if (Platform.OS === 'web') {
-        activeSoundRef.current.pause();
-      } else {
-        activeSoundRef.current.stopAsync();
-      }
-      activeSoundRef.current = null;
-    }
-
-    setPlayingMessageId(message.id);
-
-    const soundOrAudioObj = await playSpeech(
-      message.text,
-      profile?.voice_id,
-      profile?.gender,
-      () => setPlayingMessageId(message.id),
-      () => setPlayingMessageId(null),
-      () => setPlayingMessageId(null)
-    );
-
-    if (soundOrAudioObj) {
-      activeSoundRef.current = soundOrAudioObj;
+    } else {
+      setPlayingMessageId(msgId);
+      await playSpeech(text, profile?.voice_id);
     }
   };
-
-  useEffect(() => {
-    return () => {
-      if (activeSoundRef.current) {
-        if (Platform.OS === 'web') {
-          activeSoundRef.current.pause();
-        } else {
-          activeSoundRef.current.stopAsync();
-        }
-        activeSoundRef.current = null;
-      }
-    };
-  }, []);
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      overflow: 'hidden',
-      backgroundColor: colors.paper2,
-      maxHeight: Platform.OS === 'web' ? '80vh' : 'auto',
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s3,
-      padding: spacing.s4,
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-      backgroundColor: colors.paper3,
-    },
-    avatar: {
-      width: 40,
-      height: 40,
-      borderRadius: 20,
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      overflow: 'hidden',
-    },
-    avatarImage: {
-      width: '100%',
-      height: '100%',
-    },
-    headerInfo: {
-      flex: 1,
-    },
-    headerName: {
-      fontSize: typography.base,
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      color: colors.ink,
-      fontWeight: 'bold',
-    },
-    headerTraits: {
-      fontSize: 10,
-      color: colors.accent,
-      marginTop: 2,
-    },
-    messagesList: {
-      flex: 1,
-      padding: spacing.s4,
-    },
-    messagesContent: {
-      gap: spacing.s4,
-      paddingBottom: spacing.s6,
-    },
-    emptyContainer: {
-      alignItems: 'center',
-      justifyContent: 'center',
-      paddingVertical: 40,
-      textAlign: 'center',
-    },
-    emptyTitle: {
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      fontSize: typography.lg,
-      color: colors.ink,
-      marginTop: spacing.s3,
-      marginBottom: spacing.s2,
-    },
-    emptyDesc: {
-      color: colors.inkMuted,
-      fontSize: typography.xs,
-      textAlign: 'center',
-      maxWidth: 340,
-      marginBottom: spacing.s5,
-    },
-    startersList: {
-      width: '100%',
-      maxWidth: 360,
-      gap: spacing.s2,
-    },
-    starterBtn: {
-      backgroundColor: colors.paper,
-      borderColor: colors.border,
-      borderWidth: 1,
-      paddingVertical: spacing.s3,
-      paddingHorizontal: spacing.s4,
-      borderRadius: 20,
-      alignItems: 'flex-start',
-    },
-    starterText: {
-      fontSize: typography.xs,
-      color: colors.ink,
-      fontWeight: '500',
-    },
-    messageRow: {
-      width: '100%',
-    },
-    attachmentCard: {
-      width: 150,
-      height: 100,
-      borderRadius: 8,
-      borderColor: colors.border,
-      borderWidth: 1,
-      overflow: 'hidden',
-      marginBottom: 4,
-    },
-    attachmentImage: {
-      width: '100%',
-      height: '100%',
-    },
-    bubble: {
-      maxWidth: '75%',
-      paddingVertical: spacing.s3,
-      paddingHorizontal: spacing.s4,
-      borderRadius: 16,
-      position: 'relative',
-    },
-    bubbleUser: {
-      alignSelf: 'flex-end',
-      backgroundColor: colors.accent,
-      borderBottomRightRadius: 2,
-    },
-    bubbleModel: {
-      alignSelf: 'flex-start',
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderBottomLeftRadius: 2,
-    },
-    messageText: {
-      fontSize: typography.sm,
-      lineHeight: 20,
-    },
-    messageTextUser: {
-      color: '#ffffff',
-    },
-    messageTextModel: {
-      color: colors.ink,
-    },
-    ttsButton: {
-      position: 'absolute',
-      right: -36,
-      bottom: 2,
-      padding: 6,
-    },
-    typingIndicator: {
-      flexDirection: 'row',
-      gap: 6,
-      paddingVertical: spacing.s3,
-      paddingHorizontal: spacing.s4,
-      borderRadius: 16,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      alignSelf: 'flex-start',
-    },
-    typingDot: {
-      width: 6,
-      height: 6,
-      borderRadius: 3,
-      backgroundColor: colors.accent,
-    },
-    previewBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s3,
-      padding: spacing.s2,
-      backgroundColor: colors.paper3,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-    },
-    previewThumbContainer: {
-      width: 40,
-      height: 40,
-      borderRadius: 6,
-      borderColor: colors.border,
-      borderWidth: 1,
-      overflow: 'hidden',
-    },
-    previewThumb: {
-      width: '100%',
-      height: '100%',
-    },
-    previewInfo: {
-      flex: 1,
-    },
-    previewName: {
-      fontSize: typography.xs,
-      fontWeight: '600',
-      color: colors.ink,
-    },
-    previewSub: {
-      fontSize: 10,
-      color: colors.inkMuted,
-    },
-    inputBar: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      padding: spacing.s3,
-      borderTopWidth: 1,
-      borderTopColor: colors.border,
-      backgroundColor: colors.paper3,
-      gap: spacing.s2,
-    },
-    clipButton: {
-      padding: 8,
-    },
-    input: {
-      flex: 1,
-      backgroundColor: colors.paper,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 12,
-      paddingVertical: Platform.OS === 'ios' ? 10 : 6,
-      paddingHorizontal: spacing.s4,
-      fontSize: typography.base,
-      color: colors.ink,
-    },
-    sendButton: {
-      backgroundColor: colors.accent,
-      padding: 10,
-      borderRadius: 12,
-      justifyContent: 'center',
-      alignItems: 'center',
-    }
-  });
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
-      style={styles.container}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
-    >
+    <div className="card-tactile" style={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 160px)', minHeight: '500px', padding: '0', overflow: 'hidden' }}>
       {/* Header */}
-      <View style={styles.header}>
-        <View style={styles.avatar}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '14px', padding: '16px 24px', borderBottom: '1px solid var(--color-border)', backgroundColor: 'var(--color-paper-2)' }}>
+        <div style={{ width: '42px', height: '42px', borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--color-accent)', backgroundColor: 'var(--color-paper-3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {profile?.profile_photo_url ? (
-            <Image source={{ uri: profile.profile_photo_url }} style={styles.avatarImage} />
+            <img src={profile.profile_photo_url} alt={profile.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           ) : (
-            <User size={20} color={colors.accent} />
+            <User size={20} style={{ color: 'var(--color-accent)' }} />
           )}
-        </View>
-        <View style={styles.headerInfo}>
-          <Text style={styles.headerName}>{profile?.full_name || "Companion"}</Text>
-          <Text style={styles.headerTraits}>
-            Inspired by traits: {(profile?.personality_traits || []).join(', ')}
-          </Text>
-        </View>
-      </View>
+        </div>
+        <div>
+          <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
+            {profile?.full_name || 'AI Companion'}
+          </h3>
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', margin: 0 }}>
+            Comfort companion based on their memory profile
+          </p>
+        </div>
+      </div>
 
-      {/* Messages list */}
-      <ScrollView 
-        ref={scrollViewRef}
-        style={styles.messagesList}
-        contentContainerStyle={styles.messagesContent}
-        keyboardShouldPersistTaps="handled"
-      >
+      {/* Messages Scroll Area */}
+      <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
         {messages.length === 0 ? (
-          <View style={styles.emptyContainer}>
-            <Sparkles size={36} color={colors.accent} />
-            <Text style={styles.emptyTitle}>Start a Conversation</Text>
-            <Text style={styles.emptyDesc}>
-              You can write anything you wish, or pick a starter below to receive comforting thoughts.
-            </Text>
-            
-            <View style={styles.startersList}>
-              {STARTERS.map(q => (
-                <TouchableOpacity key={q} style={styles.starterBtn} onPress={() => handleSend(q)}>
-                  <Text style={styles.starterText}>{q}</Text>
-                </TouchableOpacity>
+          <div style={{ margin: 'auto', textAlign: 'center', maxWidth: '440px', padding: '24px' }}>
+            <Sparkles size={32} style={{ color: 'var(--color-accent)', marginBottom: '12px' }} />
+            <h4 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 700, color: 'var(--color-ink)', marginBottom: '8px' }}>
+              Begin a Peaceful Conversation
+            </h4>
+            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', marginBottom: '20px' }}>
+              Select a starter question below or type your heart out.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {STARTERS.map((starter, i) => (
+                <button
+                  key={i}
+                  className="btn-premium-secondary"
+                  onClick={() => handleSend(starter)}
+                  style={{ textAlign: 'left', padding: '10px 14px', fontSize: 'var(--text-xs)' }}
+                >
+                  "{starter}"
+                </button>
               ))}
-            </View>
-          </View>
+            </div>
+          </div>
         ) : (
-          messages.map(m => {
-            const isUser = m.role === 'user';
+          messages.map((msg) => {
+            const isUser = msg.role === 'user';
             return (
-              <View key={m.id} style={styles.messageRow}>
-                {/* User Attachment */}
-                {isUser && m.mediaUri ? (
-                  <View style={[styles.attachmentCard, { alignSelf: 'flex-end' }]}>
-                    <Image source={{ uri: m.mediaUri }} style={styles.attachmentImage} />
-                  </View>
-                ) : null}
-
-                {/* Text Bubble */}
-                <View style={[styles.bubble, isUser ? styles.bubbleUser : styles.bubbleModel]}>
-                  <Text style={[styles.messageText, isUser ? styles.messageTextUser : styles.messageTextModel]}>
-                    {m.text}
-                  </Text>
-
-                  {/* Play speech for Qwen AI model response */}
-                  {!isUser ? (
-                    <TouchableOpacity style={styles.ttsButton} onPress={() => handlePlayTTS(m)}>
-                      {playingMessageId === m.id ? (
-                        <VolumeX size={16} color={colors.accent} />
-                      ) : (
-                        <Volume2 size={16} color={colors.inkMuted} />
-                      )}
-                    </TouchableOpacity>
-                  ) : null}
-                </View>
-              </View>
+              <div key={msg.id} style={{ display: 'flex', flexDirection: 'column', alignItems: isUser ? 'flex-end' : 'flex-start' }}>
+                <div
+                  style={{
+                    maxWidth: '80%',
+                    padding: '14px 18px',
+                    borderRadius: isUser ? '18px 18px 4px 18px' : '18px 18px 18px 4px',
+                    backgroundColor: isUser ? 'var(--color-accent)' : 'var(--color-paper-3)',
+                    color: isUser ? '#ffffff' : 'var(--color-ink)',
+                    boxShadow: '0 2px 8px var(--color-shadow)',
+                    wordBreak: 'break-word'
+                  }}
+                >
+                  {msg.mediaUri && (
+                    <img src={msg.mediaUri} alt="attachment" style={{ width: '100%', maxHeight: '200px', objectFit: 'cover', borderRadius: '8px', marginBottom: '8px' }} />
+                  )}
+                  <p style={{ margin: 0, fontSize: 'var(--text-sm)', lineHeight: '1.5' }}>{msg.text}</p>
+                </div>
+                {!isUser && (
+                  <button
+                    onClick={() => handleAudioPlayback(msg.id, msg.text)}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-ink-muted)', display: 'flex', alignItems: 'center', gap: '4px', fontSize: 'var(--text-xs)', marginTop: '4px', padding: '2px 4px' }}
+                  >
+                    {playingMessageId === msg.id ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                    <span>{playingMessageId === msg.id ? "Stop" : "Listen"}</span>
+                  </button>
+                )}
+              </div>
             );
           })
         )}
 
-        {isTyping ? (
-          <View style={styles.typingIndicator}>
-            <View style={styles.typingDot} />
-            <View style={[styles.typingDot, { opacity: 0.6 }]} />
-            <View style={[styles.typingDot, { opacity: 0.3 }]} />
-          </View>
-        ) : null}
-      </ScrollView>
+        {isTyping && (
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px', color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)' }}>
+            <Sparkles size={16} className="orb-glow" />
+            <span>Reflecting...</span>
+          </div>
+        )}
+        <div ref={messagesEndRef} />
+      </div>
 
       {/* Attachment Preview */}
-      {attachment ? (
-        <View style={styles.previewBar}>
-          <View style={styles.previewThumbContainer}>
-            <Image source={{ uri: attachment.uri }} style={styles.previewThumb} />
-          </View>
-          <View style={styles.previewInfo}>
-            <Text style={styles.previewName}>{attachment.name}</Text>
-            <Text style={styles.previewSub}>Image Attachment</Text>
-          </View>
-          <TouchableOpacity onPress={() => setAttachment(null)}>
-            <X size={18} color={colors.inkMuted} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
+      {attachment && (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 24px', backgroundColor: 'var(--color-paper-3)', borderTop: '1px solid var(--color-border)' }}>
+          <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink)' }}>Attached: {attachment.name}</span>
+          <button onClick={() => setAttachment(null)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-error)' }}>
+            <X size={14} />
+          </button>
+        </div>
+      )}
 
-      {/* Input Bar */}
-      <View style={styles.inputBar}>
-        <TouchableOpacity style={styles.clipButton} onPress={handleAttachment}>
-          <Paperclip size={20} color={colors.inkMuted} />
-        </TouchableOpacity>
-
-        <TextInput 
-          style={styles.input}
+      {/* Input Area */}
+      <form onSubmit={(e) => { e.preventDefault(); handleSend(); }} style={{ display: 'flex', alignItems: 'center', gap: '10px', padding: '16px 24px', borderTop: '1px solid var(--color-border)', backgroundColor: 'var(--color-paper-2)' }}>
+        <label style={{ cursor: 'pointer', color: 'var(--color-ink-muted)', padding: '6px' }}>
+          <Paperclip size={20} />
+          <input type="file" accept="image/*" onChange={handleAttachment} style={{ display: 'none' }} />
+        </label>
+        
+        <input
+          type="text"
+          className="input-premium"
           placeholder="Share your thoughts..."
-          placeholderTextColor={colors.inkMuted}
           value={inputText}
-          onChangeText={setInputText}
-          editable={!isTyping}
+          onChange={(e) => setInputText(e.target.value)}
+          disabled={isTyping}
+          style={{ flex: 1 }}
         />
 
-        <TouchableOpacity 
-          style={[styles.sendButton, { opacity: (!inputText.trim() && !attachment) || isTyping ? 0.6 : 1 }]} 
-          onPress={() => handleSend()}
+        <button
+          type="submit"
+          className="btn-premium"
           disabled={(!inputText.trim() && !attachment) || isTyping}
+          style={{ padding: '10px 16px' }}
         >
-          <Send size={16} color="#ffffff" />
-        </TouchableOpacity>
-      </View>
-    </KeyboardAvoidingView>
+          <Send size={16} />
+        </button>
+      </form>
+    </div>
   );
 }

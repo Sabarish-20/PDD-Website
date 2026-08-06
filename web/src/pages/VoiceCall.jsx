@@ -1,410 +1,205 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, Image, ActivityIndicator, Animated, Platform } from 'react-native';
 import { generateAIResponse } from '../utils/geminiClient';
 import { playSpeech } from '../utils/voiceClient';
-import { PhoneOff, Mic, Send, User, Sparkles } from 'lucide-react-native';
-import { useTheme } from '../theme/theme';
+import { PhoneOff, Mic, Send, User, Sparkles } from 'lucide-react';
 
 export default function VoiceCall({ profile, memories, setActiveTab }) {
-  const { colors, typography, spacing } = useTheme();
-  
   const [status, setStatus] = useState('idle'); // 'idle' | 'listening' | 'thinking' | 'speaking'
   const [transcript, setTranscript] = useState('');
   const [replyText, setReplyText] = useState('');
-  const [isSupported, setIsSupported] = useState(Platform.OS === 'web');
+  const [isSupported, setIsSupported] = useState(true);
   const [typeInput, setTypeInput] = useState('');
 
   const recognitionRef = useRef(null);
-  const activeSoundRef = useRef(null);
-  
-  // Animation for the pulsing orb
-  const pulseAnim = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
-    // Pulse animation loop
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.25,
-          duration: status === 'listening' ? 800 : status === 'thinking' ? 500 : 1500,
-          useNativeDriver: Platform.OS !== 'web',
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: status === 'listening' ? 800 : status === 'thinking' ? 500 : 1500,
-          useNativeDriver: Platform.OS !== 'web',
-        })
-      ])
-    ).start();
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      setIsSupported(false);
+      return;
+    }
+
+    const rec = new SpeechRecognition();
+    rec.continuous = false;
+    rec.interimResults = false;
+    rec.lang = 'en-US';
+
+    rec.onstart = () => {
+      setStatus('listening');
+      setTranscript('Listening... Speak now.');
+      setReplyText('');
+    };
+
+    rec.onresult = (e) => {
+      const spokenText = e.results[0][0].transcript;
+      setTranscript(`You: "${spokenText}"`);
+      processSpokenInput(spokenText);
+    };
+
+    rec.onerror = (e) => {
+      console.error("Speech rec error:", e);
+      setStatus('idle');
+      setTranscript("Couldn't catch that. Click mic or type below to talk.");
+    };
+
+    rec.onend = () => {
+      if (status === 'listening') {
+        setStatus('idle');
+      }
+    };
+
+    recognitionRef.current = rec;
   }, [status]);
 
-  useEffect(() => {
-    if (Platform.OS === 'web') {
-      const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      if (!SpeechRecognition) {
-        setIsSupported(false);
-        return;
-      }
-
-      const rec = new SpeechRecognition();
-      rec.continuous = false;
-      rec.interimResults = false;
-      rec.lang = 'en-US';
-
-      rec.onstart = () => {
-        setStatus('listening');
-        setTranscript('Listening... Speak now.');
-        setReplyText('');
-      };
-
-      rec.onresult = (e) => {
-        const resultText = e.results[0][0].transcript;
-        setTranscript(`You: "${resultText}"`);
-        handleVoiceInputComplete(resultText);
-      };
-
-      rec.onerror = (e) => {
-        console.error("Speech recognition error:", e);
-        setTranscript("Could not capture audio. Try clicking to speak again.");
-        setStatus('idle');
-      };
-
-      rec.onend = () => {
-        setStatus(prev => prev === 'listening' ? 'idle' : prev);
-      };
-
-      recognitionRef.current = rec;
-    }
-
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.abort();
-        } catch (e) {}
-      }
-      stopActiveAudio();
-    };
-  }, []);
-
-  const stopActiveAudio = () => {
-    if (activeSoundRef.current) {
-      if (Platform.OS === 'web') {
-        activeSoundRef.current.pause();
-      } else {
-        activeSoundRef.current.stopAsync();
-      }
-      activeSoundRef.current = null;
-    }
-  };
-
-  const startListening = () => {
-    stopActiveAudio();
-    if (Platform.OS === 'web' && recognitionRef.current) {
-      try {
-        recognitionRef.current.start();
-      } catch (err) {
-        console.warn("SpeechRec error:", err);
-      }
-    }
-  };
-
-  const handleVoiceInputComplete = async (userInputText) => {
+  const processSpokenInput = async (userInput) => {
     setStatus('thinking');
-    setTranscript(`You: "${userInputText}"`);
+    setReplyText('Reflecting...');
 
     try {
-      const reply = await generateAIResponse({
+      const aiReply = await generateAIResponse(
         profile,
-        memories,
-        history: [], // short context for call
-        userInput: userInputText
-      });
+        memories || [],
+        [],
+        userInput
+      );
 
-      setReplyText(reply);
-      speakReply(reply);
+      setReplyText(aiReply);
+      setStatus('speaking');
+
+      await playSpeech(aiReply, profile?.voice_id);
     } catch (err) {
-      console.error("Voice response error:", err);
+      console.error("Voice AI Error:", err);
+      setReplyText("I'm here with you in spirit. Tell me what's on your mind.");
+    } finally {
       setStatus('idle');
     }
   };
 
-  const speakReply = async (text) => {
-    setStatus('speaking');
-    stopActiveAudio();
-
-    const sound = await playSpeech(
-      text,
-      profile?.voice_id,
-      profile?.gender,
-      () => setStatus('speaking'),
-      () => {
-        setStatus('idle');
-        setTranscript('Ready. Speak again.');
-      },
-      () => {
-        setStatus('idle');
-      }
-    );
-
-    if (sound) {
-      activeSoundRef.current = sound;
-    }
-  };
-
-  const handleEndCall = () => {
-    stopActiveAudio();
-    if (recognitionRef.current) {
+  const startListening = () => {
+    if (recognitionRef.current && status === 'idle') {
       try {
-        recognitionRef.current.abort();
-      } catch (e) {}
+        recognitionRef.current.start();
+      } catch (err) {
+        console.error("Failed to start speech recognition:", err);
+      }
     }
-    setActiveTab('home');
   };
 
-  const handleTextInputSubmit = () => {
+  const handleTypeSubmit = (e) => {
+    e.preventDefault();
+    if (!typeInput.trim()) return;
     const text = typeInput.trim();
-    if (!text) return;
     setTypeInput('');
-    handleVoiceInputComplete(text);
+    setTranscript(`You: "${text}"`);
+    processSpokenInput(text);
   };
-
-  const isMale = profile?.gender === 'Male';
-  const themeAccent = isMale ? '#4A90E2' : colors.accent;
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: isMale ? '#151C2C' : '#22151B',
-      borderRadius: 24,
-      padding: spacing.s5,
-      paddingVertical: spacing.s8,
-      alignItems: 'center',
-      justifyContent: 'space-between',
-      minHeight: Platform.OS === 'web' ? '80vh' : 500,
-      borderColor: 'rgba(255,255,255,0.1)',
-      borderWidth: 1,
-      shadowColor: '#000000',
-      shadowOffset: { width: 0, height: 12 },
-      shadowOpacity: 0.3,
-      shadowRadius: 48,
-      elevation: 8,
-    },
-    header: {
-      alignItems: 'center',
-    },
-    name: {
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      fontSize: typography.xxl,
-      fontWeight: 'bold',
-      color: '#ffffff',
-    },
-    subtext: {
-      fontSize: typography.xs,
-      color: 'rgba(255,255,255,0.6)',
-      marginTop: 4,
-    },
-    orbWrapper: {
-      position: 'relative',
-      width: 200,
-      height: 200,
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    orbGlow: {
-      position: 'absolute',
-      width: 160,
-      height: 160,
-      borderRadius: 80,
-      backgroundColor: status === 'listening' 
-        ? colors.success 
-        : status === 'thinking' 
-        ? '#4A90E2' 
-        : themeAccent,
-      opacity: 0.3,
-    },
-    avatar: {
-      position: 'relative',
-      width: 120,
-      height: 120,
-      borderRadius: 60,
-      borderWidth: 3,
-      borderColor: 'rgba(255,255,255,0.2)',
-      backgroundColor: 'rgba(0,0,0,0.4)',
-      justifyContent: 'center',
-      alignItems: 'center',
-      overflow: 'hidden',
-    },
-    avatarImage: {
-      width: '100%',
-      height: '100%',
-    },
-    transcriptBox: {
-      width: '100%',
-      maxWidth: 400,
-      alignItems: 'center',
-      minHeight: 100,
-      gap: spacing.s2,
-    },
-    statusLabel: {
-      fontSize: typography.xs,
-      color: 'rgba(255,255,255,0.5)',
-      textTransform: 'uppercase',
-      letterSpacing: 0.5,
-    },
-    transcriptText: {
-      fontSize: typography.sm,
-      color: 'rgba(255,255,255,0.9)',
-      paddingVertical: 12,
-      paddingHorizontal: 16,
-      borderRadius: 12,
-      backgroundColor: 'rgba(255,255,255,0.08)',
-      textAlign: 'center',
-      lineHeight: 18,
-    },
-    replyText: {
-      fontSize: typography.sm,
-      fontStyle: 'italic',
-      color: themeAccent,
-      paddingVertical: 12,
-      paddingHorizontal: 16,
-      borderRadius: 12,
-      backgroundColor: 'rgba(255,255,255,0.05)',
-      marginTop: spacing.s2,
-      textAlign: 'center',
-    },
-    warningBox: {
-      backgroundColor: 'rgba(255,0,0,0.15)',
-      paddingVertical: 10,
-      paddingHorizontal: 16,
-      borderRadius: 8,
-      maxWidth: 400,
-      marginBottom: spacing.s2,
-    },
-    warningText: {
-      fontSize: typography.xs,
-      color: '#ffb3b3',
-      textAlign: 'center',
-    },
-    inputBox: {
-      flexDirection: 'row',
-      width: '100%',
-      maxWidth: 360,
-      gap: spacing.s2,
-      backgroundColor: 'rgba(255,255,255,0.08)',
-      borderRadius: 12,
-      paddingHorizontal: spacing.s3,
-      paddingVertical: Platform.OS === 'ios' ? 10 : 4,
-      alignItems: 'center',
-      marginBottom: spacing.s2,
-    },
-    textInput: {
-      flex: 1,
-      color: '#ffffff',
-      fontSize: typography.sm,
-    },
-    controls: {
-      flexDirection: 'row',
-      gap: spacing.s5,
-      alignItems: 'center',
-    },
-    endCallBtn: {
-      width: 56,
-      height: 56,
-      borderRadius: 28,
-      backgroundColor: '#E85E5E',
-      justifyContent: 'center',
-      alignItems: 'center',
-    },
-    micBtn: {
-      width: 72,
-      height: 72,
-      borderRadius: 36,
-      backgroundColor: themeAccent,
-      justifyContent: 'center',
-      alignItems: 'center',
-    }
-  });
 
   return (
-    <View style={styles.container}>
-      {/* Header */}
-      <View style={styles.header}>
-        <Text style={styles.name}>{profile?.full_name || 'Loved One'}</Text>
-        <Text style={styles.subtext}>Voice Interaction Call</Text>
-      </View>
+    <div className="card-tactile" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', minHeight: '520px', padding: '40px 24px', textAlign: 'center', position: 'relative', overflow: 'hidden' }}>
+      
+      {/* Background Siri/Sirius glowing orb */}
+      <div 
+        className="orb-glow" 
+        style={{ 
+          position: 'absolute', 
+          width: '260px', 
+          height: '260px', 
+          borderRadius: '50%',
+          top: '50%',
+          left: '50%',
+          transform: 'translate(-50%, -60%)',
+          pointerEvents: 'none',
+          opacity: status === 'listening' ? 0.9 : status === 'speaking' ? 0.7 : 0.4
+        }} 
+      />
 
-      {/* Siri Glowing Orb */}
-      <View style={styles.orbWrapper}>
-        <Animated.View 
-          style={[
-            styles.orbGlow, 
-            { transform: [{ scale: pulseAnim }] }
-          ]} 
-        />
-        <View style={styles.avatar}>
+      {/* Companion Avatar */}
+      <div style={{ position: 'relative', zIndex: 2, marginBottom: '24px' }}>
+        <div style={{ width: '110px', height: '110px', borderRadius: '50%', overflow: 'hidden', border: '3px solid var(--color-accent)', boxShadow: '0 8px 24px var(--color-shadow)', margin: '0 auto', backgroundColor: 'var(--color-paper-3)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {profile?.profile_photo_url ? (
-            <Image source={{ uri: profile.profile_photo_url }} style={styles.avatarImage} />
+            <img src={profile.profile_photo_url} alt={profile?.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
           ) : (
-            <User size={48} color="rgba(255,255,255,0.7)" />
+            <User size={48} style={{ color: 'var(--color-accent)' }} />
           )}
-        </View>
-      </View>
+        </div>
+        <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-2xl)', color: 'var(--color-ink)', marginTop: '16px', margin: 0 }}>
+          {profile?.full_name || 'AI Voice Companion'}
+        </h2>
+        <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', marginTop: '4px', textTransform: 'capitalize' }}>
+          {status === 'listening' ? '🎙️ Listening to you...' : status === 'thinking' ? '✨ Reflecting...' : status === 'speaking' ? '🔊 Speaking...' : 'Tap mic to speak'}
+        </p>
+      </div>
 
-      {/* Transcript Text */}
-      <View style={styles.transcriptBox}>
-        <Text style={styles.statusLabel}>Status: {status}</Text>
-        
-        {transcript ? (
-          <Text style={styles.transcriptText}>{transcript}</Text>
-        ) : null}
+      {/* Transcript & AI Reply Box */}
+      <div style={{ position: 'relative', zIndex: 2, maxWidth: '520px', width: '100%', minHeight: '100px', backgroundColor: 'var(--color-paper-2)', border: '1px solid var(--color-border)', borderRadius: '16px', padding: '20px', marginBottom: '28px', display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: '8px' }}>
+        {transcript && <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', margin: 0, fontStyle: 'italic' }}>{transcript}</p>}
+        {replyText ? (
+          <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-base)', color: 'var(--color-ink)', margin: 0, lineHeight: '1.5' }}>"{replyText}"</p>
+        ) : (
+          <p style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-muted)', margin: 0 }}>
+            {isSupported ? "Click the microphone button below to talk." : "Voice recognition unsupported on this browser. Type your message below."}
+          </p>
+        )}
+      </div>
 
-        {replyText && status === 'speaking' ? (
-          <Text style={styles.replyText}>"{replyText}"</Text>
-        ) : null}
-      </View>
-
-      {/* Text Input Fallback (for Mobile/No SpeechRec) */}
-      {!isSupported ? (
-        <View style={{ width: '100%', alignItems: 'center' }}>
-          <View style={styles.warningBox}>
-            <Text style={styles.warningText}>
-              Voice Recognition is unavailable. You can type what you want to say below and hear their response.
-            </Text>
-          </View>
-          <View style={styles.inputBox}>
-            <TextInput 
-              style={styles.textInput}
-              placeholder="Say something to them..."
-              placeholderTextColor="rgba(255,255,255,0.4)"
-              value={typeInput}
-              onChangeText={setTypeInput}
-              onSubmitEditing={handleTextInputSubmit}
-            />
-            <TouchableOpacity onPress={handleTextInputSubmit}>
-              <Send size={16} color={themeAccent} />
-            </TouchableOpacity>
-          </View>
-        </View>
-      ) : null}
-
-      {/* Control Buttons */}
-      <View style={styles.controls}>
-        {/* End Call */}
-        <TouchableOpacity style={styles.endCallBtn} onPress={handleEndCall}>
-          <PhoneOff size={20} color="#ffffff" />
-        </TouchableOpacity>
-
-        {/* Microphone Speak */}
-        {isSupported ? (
-          <TouchableOpacity 
-            style={[styles.micBtn, { opacity: (status === 'thinking' || status === 'speaking') ? 0.6 : 1 }]} 
-            onPress={startListening}
-            disabled={status === 'thinking' || status === 'speaking'}
+      {/* Action Buttons */}
+      <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '24px' }}>
+        {isSupported && (
+          <button
+            onClick={startListening}
+            disabled={status !== 'idle'}
+            className="btn-premium"
+            style={{
+              width: '64px',
+              height: '64px',
+              borderRadius: '50%',
+              padding: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              backgroundColor: status === 'listening' ? 'var(--color-success)' : 'var(--color-accent)',
+              boxShadow: '0 4px 16px var(--color-focus)'
+            }}
           >
-            <Mic size={28} color="#ffffff" />
-          </TouchableOpacity>
-        ) : null}
-      </View>
-    </View>
+            <Mic size={28} />
+          </button>
+        )}
+
+        <button
+          onClick={() => setActiveTab('home')}
+          className="btn-premium-secondary"
+          style={{
+            width: '64px',
+            height: '64px',
+            borderRadius: '50%',
+            padding: 0,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            backgroundColor: 'var(--color-error)',
+            color: '#fff',
+            borderColor: 'transparent'
+          }}
+        >
+          <PhoneOff size={24} />
+        </button>
+      </div>
+
+      {/* Fallback Text Input */}
+      <form onSubmit={handleTypeSubmit} style={{ position: 'relative', zIndex: 2, display: 'flex', gap: '8px', maxWidth: '440px', width: '100%' }}>
+        <input
+          type="text"
+          className="input-premium"
+          placeholder="Or type a message to speak..."
+          value={typeInput}
+          onChange={(e) => setTypeInput(e.target.value)}
+          disabled={status !== 'idle'}
+        />
+        <button type="submit" className="btn-premium" disabled={status !== 'idle' || !typeInput.trim()}>
+          <Send size={16} />
+        </button>
+      </form>
+
+    </div>
   );
 }

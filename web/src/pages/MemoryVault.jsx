@@ -1,21 +1,14 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Image, ActivityIndicator, Modal, FlatList, Dimensions, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { Plus, ImageIcon, Video, Volume2, BookOpen, Heart, X, Upload } from 'lucide-react-native';
-import { useTheme } from '../theme/theme';
-import * as ImagePicker from 'expo-image-picker';
-import * as DocumentPicker from 'expo-document-picker';
+import { Plus, Image as ImageIcon, Video, Volume2, BookOpen, Heart, X, Upload, Trash2 } from 'lucide-react';
 
 const EMOTIONS = ["Happy", "Funny", "Proud", "Bittersweet", "Peaceful"];
 const TYPES = ["Photo", "Voice Note", "Video", "Written Story"];
 
 export default function MemoryVault({ token, user, memories, setMemories }) {
-  const { colors, typography, spacing } = useTheme();
-  
   const [filterType, setFilterType] = useState('All');
   const [filterEmotion, setFilterEmotion] = useState('All');
   const [showAddModal, setShowAddModal] = useState(false);
-  const [screenWidth, setScreenWidth] = useState(Dimensions.get('window').width);
 
   // Form states
   const [type, setType] = useState('Photo');
@@ -23,22 +16,15 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
   const [emotion, setEmotion] = useState('Peaceful');
   const [memoryDate, setMemoryDate] = useState('');
   const [contentFile, setContentFile] = useState('');
+  const [fileName, setFileName] = useState('');
   const [storyContent, setStoryContent] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-
-  useEffect(() => {
-    const sub = Dimensions.addEventListener('change', ({ window }) => {
-      setScreenWidth(window.width);
-    });
-    return () => sub.remove();
-  }, []);
 
   useEffect(() => {
     fetchMemories();
 
     if (!user) return;
 
-    // Real-time listener for memories
     const channel = supabase
       .channel('memories-realtime')
       .on(
@@ -74,77 +60,42 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
         .order('memory_date', { ascending: false });
 
       if (error) throw error;
-      if (data) setMemories(data);
+      setMemories(data || []);
     } catch (err) {
-      console.error("Error fetching vault memories:", err);
+      console.error("Fetch memories error:", err);
     }
   };
 
-  const handleMediaPick = async () => {
-    try {
-      if (type === 'Photo' || type === 'Video') {
-        const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-        if (status !== 'granted') {
-          alert('Permission is required to access your library!');
-          return;
-        }
-
-        const result = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: type === 'Photo' ? ImagePicker.MediaTypeOptions.Images : ImagePicker.MediaTypeOptions.Videos,
-          allowsEditing: true,
-          quality: 0.6,
-          base64: true,
-        });
-
-        if (!result.canceled && result.assets && result.assets.length > 0) {
-          const asset = result.assets[0];
-          // Set standard base64/URI string
-          setContentFile(asset.base64 ? `data:image/jpeg;base64,${asset.base64}` : asset.uri);
-        }
-      } else if (type === 'Voice Note') {
-        const result = await DocumentPicker.getDocumentAsync({
-          type: 'audio/*',
-          copyToCacheDirectory: true,
-        });
-
-        if (!result.canceled && result.assets && result.assets.length > 0) {
-          const asset = result.assets[0];
-          setContentFile(asset.uri);
-        }
-      }
-    } catch (e) {
-      console.warn("Media selection failed", e);
+  const handleFileUpload = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      setFileName(file.name);
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        setContentFile(reader.result);
+      };
+      reader.readAsDataURL(file);
     }
   };
 
-  const handleAddMemory = async () => {
-    if (!title.trim() || !memoryDate) {
-      alert("Please fill in the title and date.");
-      return;
-    }
+  const handleAddMemory = async (e) => {
+    if (e) e.preventDefault();
+    if (!title.trim() || !user) return;
 
     setIsLoading(true);
-
-    const formattedDate = new Date(memoryDate);
-    if (isNaN(formattedDate.getTime())) {
-      alert("Invalid date format. Use YYYY-MM-DD.");
-      setIsLoading(false);
-      return;
-    }
-
-    const memoryData = {
-      user_id: user.id,
-      type,
-      title: title.trim(),
-      content: type === 'Written Story' ? storyContent.trim() : contentFile,
-      emotion,
-      memory_date: formattedDate.toISOString(),
-    };
-
     try {
+      const newMemory = {
+        user_id: user.id,
+        title: title.trim(),
+        type,
+        emotion,
+        memory_date: memoryDate || new Date().toISOString().split('T')[0],
+        content: type === 'Written Story' ? storyContent.trim() : contentFile,
+      };
+
       const { data, error } = await supabase
         .from('memories')
-        .insert([memoryData])
+        .insert([newMemory])
         .select()
         .single();
 
@@ -152,31 +103,29 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
 
       setMemories([data, ...memories]);
       setShowAddModal(false);
-      resetForm();
+      // Reset form
+      setTitle('');
+      setContentFile('');
+      setFileName('');
+      setStoryContent('');
     } catch (err) {
-      console.error("Error inserting memory:", err);
-      alert(err.message || "Failed to save memory.");
+      console.error("Add memory error:", err);
     } finally {
       setIsLoading(false);
     }
   };
 
-  const resetForm = () => {
-    setType('Photo');
-    setTitle('');
-    setEmotion('Peaceful');
-    setMemoryDate('');
-    setContentFile('');
-    setStoryContent('');
-  };
+  const handleDeleteMemory = async (id) => {
+    try {
+      const { error } = await supabase
+        .from('memories')
+        .delete()
+        .eq('id', id);
 
-  const getIcon = (itemType, size = 18, color = colors.accent) => {
-    switch (itemType) {
-      case 'Photo': return <ImageIcon size={size} color={color} />;
-      case 'Video': return <Video size={size} color={color} />;
-      case 'Voice Note': return <Volume2 size={size} color={color} />;
-      case 'Written Story': return <BookOpen size={size} color={color} />;
-      default: return <Heart size={size} color={color} />;
+      if (error) throw error;
+      setMemories(memories.filter(m => m.id !== id));
+    } catch (err) {
+      console.error("Delete memory error:", err);
     }
   };
 
@@ -186,500 +135,226 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
     return matchesType && matchesEmotion;
   });
 
-  const numColumns = screenWidth > 768 ? 3 : screenWidth > 480 ? 2 : 1;
-  const cardWidth = `${100 / numColumns - 2}%`;
-
-  const styles = StyleSheet.create({
-    container: {
-      flex: 1,
-      backgroundColor: colors.paper,
-    },
-    scrollContent: {
-      padding: spacing.s5,
-      paddingBottom: spacing.s16,
-    },
-    headerRow: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      borderBottomWidth: 1,
-      borderBottomColor: colors.border,
-      paddingBottom: spacing.s4,
-      marginBottom: spacing.s5,
-    },
-    title: {
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      fontSize: typography.xxl,
-      fontWeight: 'bold',
-      color: colors.ink,
-    },
-    subtitle: {
-      color: colors.inkMuted,
-      fontSize: typography.xs,
-      marginTop: 2,
-    },
-    addButton: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s1,
-      backgroundColor: colors.accent,
-      paddingVertical: spacing.s2,
-      paddingHorizontal: spacing.s4,
-      borderRadius: 12,
-    },
-    addButtonText: {
-      color: '#ffffff',
-      fontWeight: 'bold',
-      fontSize: typography.xs,
-    },
-    filtersContainer: {
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 12,
-      padding: spacing.s3,
-      gap: spacing.s3,
-      marginBottom: spacing.s6,
-    },
-    filterScroll: {
-      flexDirection: 'row',
-    },
-    filterBtn: {
-      paddingVertical: 6,
-      paddingHorizontal: 12,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.paper,
-      marginRight: spacing.s2,
-    },
-    filterBtnActive: {
-      backgroundColor: colors.accent,
-      borderColor: colors.accent,
-    },
-    filterBtnActiveTint: {
-      backgroundColor: colors.accentTint,
-      borderColor: colors.accent,
-    },
-    filterText: {
-      fontSize: typography.xs,
-      color: colors.ink,
-      fontWeight: '500',
-    },
-    filterTextActive: {
-      color: '#ffffff',
-    },
-    filterTextActiveColor: {
-      color: colors.accent,
-    },
-    divider: {
-      height: 1,
-      backgroundColor: colors.border,
-    },
-    grid: {
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: spacing.s4,
-    },
-    card: {
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      padding: spacing.s4,
-      width: cardWidth,
-      marginBottom: spacing.s1,
-    },
-    cardHeader: {
-      flexDirection: 'row',
-      justifyContent: 'space-between',
-      alignItems: 'center',
-      marginBottom: spacing.s3,
-    },
-    cardType: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s1,
-      fontSize: typography.xs,
-      fontWeight: '700',
-      color: colors.accent,
-    },
-    cardDate: {
-      fontSize: typography.xs,
-      color: colors.inkMuted,
-    },
-    mediaPhoto: {
-      width: '100%',
-      height: 160,
-      borderRadius: 8,
-      borderColor: colors.border,
-      borderWidth: 1,
-      marginBottom: spacing.s3,
-    },
-    mediaVideo: {
-      width: '100%',
-      height: 160,
-      borderRadius: 8,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      justifyContent: 'center',
-      alignItems: 'center',
-      marginBottom: spacing.s3,
-    },
-    mediaVoice: {
-      width: '100%',
-      padding: spacing.s4,
-      borderRadius: 8,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: spacing.s3,
-      marginBottom: spacing.s3,
-    },
-    mediaVoiceText: {
-      fontSize: typography.xs,
-      color: colors.inkMuted,
-    },
-    mediaStory: {
-      padding: spacing.s3,
-      borderRadius: 8,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      minHeight: 80,
-      fontStyle: 'italic',
-      fontSize: typography.sm,
-      color: colors.ink,
-      marginBottom: spacing.s3,
-    },
-    cardTitle: {
-      fontSize: typography.sm,
-      fontWeight: 'bold',
-      color: colors.ink,
-      marginBottom: spacing.s2,
-    },
-    emotionTag: {
-      alignSelf: 'flex-start',
-      fontSize: 10,
-      fontWeight: 'bold',
-      paddingVertical: 2,
-      paddingHorizontal: 8,
-      borderRadius: 10,
-      backgroundColor: colors.accentTint,
-      color: colors.accent,
-    },
-    modalOverlay: {
-      flex: 1,
-      backgroundColor: 'rgba(0,0,0,0.5)',
-      justifyContent: 'center',
-      alignItems: 'center',
-      padding: spacing.s5,
-    },
-    modalCard: {
-      backgroundColor: colors.paper,
-      borderRadius: 16,
-      borderWidth: 1,
-      borderColor: colors.border,
-      padding: spacing.s6,
-      width: '100%',
-      maxWidth: 500,
-      position: 'relative',
-    },
-    modalCloseBtn: {
-      position: 'absolute',
-      right: spacing.s4,
-      top: spacing.s4,
-      zIndex: 10,
-    },
-    modalTitle: {
-      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
-      fontSize: typography.lg,
-      fontWeight: 'bold',
-      color: colors.ink,
-      marginBottom: spacing.s5,
-    },
-    formGroup: {
-      marginBottom: spacing.s4,
-    },
-    formLabel: {
-      fontSize: typography.xs,
-      fontWeight: '600',
-      color: colors.inkMuted,
-      marginBottom: spacing.s1,
-    },
-    formInput: {
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 12,
-      paddingVertical: Platform.OS === 'ios' ? spacing.s3 : spacing.s2,
-      paddingHorizontal: spacing.s4,
-      fontSize: typography.base,
-      color: colors.ink,
-    },
-    formRow: {
-      flexDirection: 'row',
-      gap: spacing.s3,
-      marginBottom: spacing.s4,
-    },
-    flex1: {
-      flex: 1,
-    },
-    mediaUploadBtn: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: spacing.s2,
-      backgroundColor: colors.paper3,
-      borderColor: colors.border,
-      borderWidth: 1,
-      paddingVertical: spacing.s3,
-      borderRadius: 12,
-    },
-    mediaUploadBtnText: {
-      color: colors.ink,
-      fontSize: typography.sm,
-      fontWeight: '600',
-    },
-    saveButton: {
-      backgroundColor: colors.accent,
-      paddingVertical: spacing.s3,
-      borderRadius: 12,
-      alignItems: 'center',
-      justifyContent: 'center',
-      marginTop: spacing.s2,
-    },
-    saveButtonText: {
-      color: '#ffffff',
-      fontSize: typography.sm,
-      fontWeight: 'bold',
-    },
-    emptyCard: {
-      backgroundColor: colors.paper2,
-      borderColor: colors.border,
-      borderWidth: 1,
-      borderRadius: 16,
-      padding: 60,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    emptyText: {
-      color: colors.inkMuted,
-      fontSize: typography.base,
-    }
-  });
-
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
-        {/* Header */}
-        <View style={styles.headerRow}>
-          <View>
-            <Text style={styles.title}>Memory Vault</Text>
-            <Text style={styles.subtitle}>A library of your most cherished moments</Text>
-          </View>
-          <TouchableOpacity style={styles.addButton} onPress={() => setShowAddModal(true)}>
-            <Plus size={16} color="#ffffff" />
-            <Text style={styles.addButtonText}>Add Memory</Text>
-          </TouchableOpacity>
-        </View>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', width: '100%' }}>
+      {/* Header & Add Button */}
+      <div style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '16px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
+        <div>
+          <h1 style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'var(--text-3xl)', color: 'var(--color-ink)', margin: 0 }}>
+            Memory Vault
+          </h1>
+          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginTop: '4px', margin: 0 }}>
+            Preserve photos, voice notes, video clips, and written stories.
+          </p>
+        </div>
+        <button className="btn-premium" onClick={() => setShowAddModal(true)} style={{ padding: '10px 18px' }}>
+          <Plus size={16} />
+          <span>Add Memory</span>
+        </button>
+      </div>
 
-        {/* Filters */}
-        <View style={styles.filtersContainer}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
-            {['All', ...TYPES].map(t => {
-              const active = filterType === t;
-              return (
-                <TouchableOpacity 
-                  key={t}
-                  style={[styles.filterBtn, active && styles.filterBtnActive]}
-                  onPress={() => setFilterType(t)}
-                >
-                  <Text style={[styles.filterText, active && styles.filterTextActive]}>{t}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
+      {/* Filter Tabs */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
+        <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginRight: '4px' }}>Filter:</span>
+        {['All', ...TYPES].map(t => (
+          <button
+            key={t}
+            onClick={() => setFilterType(t)}
+            className={`btn-premium-secondary ${filterType === t ? 'is-active' : ''}`}
+            style={{
+              backgroundColor: filterType === t ? 'var(--color-accent)' : 'var(--color-paper-2)',
+              color: filterType === t ? '#fff' : 'var(--color-ink)',
+              padding: '6px 14px',
+              fontSize: 'var(--text-xs)'
+            }}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
 
-          <View style={styles.divider} />
+      {/* Grid of Memories */}
+      {filteredMemories.length === 0 ? (
+        <div className="card-tactile" style={{ textAlign: 'center', padding: '48px 24px', color: 'var(--color-ink-muted)' }}>
+          <p style={{ fontSize: 'var(--text-sm)', margin: 0 }}>No memories match your filter criteria.</p>
+        </div>
+      ) : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '20px' }}>
+          {filteredMemories.map(m => (
+            <div key={m.id} className="card-tactile" style={{ display: 'flex', flexDirection: 'column', gap: '12px', padding: '20px', position: 'relative' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 700, color: 'var(--color-accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  {m.type}
+                </span>
+                <button onClick={() => handleDeleteMemory(m.id)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-error)', opacity: 0.8 }}>
+                  <Trash2 size={16} />
+                </button>
+              </div>
 
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filterScroll}>
-            {['All', ...EMOTIONS].map(emo => {
-              const active = filterEmotion === emo;
-              return (
-                <TouchableOpacity 
-                  key={emo}
-                  style={[styles.filterBtn, active && styles.filterBtnActiveTint]}
-                  onPress={() => setFilterEmotion(emo)}
-                >
-                  <Text style={[styles.filterText, active && styles.filterTextActiveColor]}>{emo}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* Grid of Memories */}
-        {filteredMemories.length > 0 ? (
-          <View style={styles.grid}>
-            {filteredMemories.map(m => (
-              <View key={m.id} style={styles.card}>
-                <View style={styles.cardHeader}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-                    {getIcon(m.type, 14, colors.accent)}
-                    <Text style={styles.cardType}>{m.type}</Text>
-                  </View>
-                  <Text style={styles.cardDate}>
-                    {new Date(m.memory_date).toLocaleDateString()}
-                  </Text>
-                </View>
-
-                {m.type === 'Photo' && m.content ? (
-                  <Image source={{ uri: m.content }} style={styles.mediaPhoto} resizeMode="cover" />
-                ) : null}
-
-                {m.type === 'Video' ? (
-                  <View style={styles.mediaVideo}>
-                    <Video size={32} color={colors.accent} />
-                  </View>
-                ) : null}
-
-                {m.type === 'Voice Note' ? (
-                  <View style={styles.mediaVoice}>
-                    <Volume2 size={20} color={colors.accent} />
-                    <Text style={styles.mediaVoiceText}>Audio Playback</Text>
-                  </View>
-                ) : null}
-
-                {m.type === 'Written Story' ? (
-                  <Text style={styles.mediaStory}>"{m.content}"</Text>
-                ) : null}
-
-                <Text style={styles.cardTitle}>{m.title}</Text>
-                <Text style={styles.emotionTag}>{m.emotion}</Text>
-              </View>
-            ))}
-          </View>
-        ) : (
-          <View style={styles.emptyCard}>
-            <Text style={styles.emptyText}>No memories match the selected filters.</Text>
-          </View>
-        )}
-      </ScrollView>
-
-      {/* Add Memory Modal */}
-      <Modal visible={showAddModal} transparent animationType="fade" onRequestClose={() => setShowAddModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <TouchableOpacity style={styles.modalCloseBtn} onPress={() => setShowAddModal(false)}>
-              <X size={20} color={colors.inkMuted} />
-            </TouchableOpacity>
-
-            <Text style={styles.modalTitle}>Add Memory</Text>
-
-            <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-              <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Memory Type</Text>
-                <View style={styles.rowSelector}>
-                  {TYPES.map(t => {
-                    const active = type === t;
-                    return (
-                      <TouchableOpacity 
-                        key={t}
-                        style={[styles.selectorItem, active && styles.selectorItemActive]}
-                        onPress={() => {
-                          setType(t);
-                          setContentFile('');
-                        }}
-                      >
-                        <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{t}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </View>
-              </View>
-
-              <View style={styles.formGroup}>
-                <Text style={styles.formLabel}>Caption / Title</Text>
-                <TextInput 
-                  style={styles.formInput}
-                  placeholder="e.g. Summer trip to the beach"
-                  placeholderTextColor={colors.inkMuted}
-                  value={title}
-                  onChangeText={setTitle}
-                />
-              </View>
-
-              <View style={styles.formRow}>
-                <View style={styles.flex1}>
-                  <Text style={styles.formLabel}>Date (YYYY-MM-DD)</Text>
-                  <TextInput 
-                    style={styles.formInput}
-                    placeholder="2026-08-05"
-                    placeholderTextColor={colors.inkMuted}
-                    value={memoryDate}
-                    onChangeText={setMemoryDate}
-                  />
-                </View>
-
-                <View style={styles.flex1}>
-                  <Text style={styles.formLabel}>Emotion Tag</Text>
-                  <View style={styles.rowSelector}>
-                    {EMOTIONS.slice(0, 3).map(emo => {
-                      const active = emotion === emo;
-                      return (
-                        <TouchableOpacity 
-                          key={emo}
-                          style={[styles.selectorItem, { paddingHorizontal: 8 }, active && styles.selectorItemActive]}
-                          onPress={() => setEmotion(emo)}
-                        >
-                          <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{emo}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-              </View>
-
-              {type === 'Written Story' ? (
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>Write Story</Text>
-                  <TextInput 
-                    style={[styles.formInput, styles.textArea]}
-                    placeholder="Write down the details of this story..."
-                    placeholderTextColor={colors.inkMuted}
-                    value={storyContent}
-                    onChangeText={setStoryContent}
-                    multiline
-                    numberOfLines={4}
-                  />
-                </View>
-              ) : (
-                <View style={styles.formGroup}>
-                  <Text style={styles.formLabel}>Select File</Text>
-                  <TouchableOpacity style={styles.mediaUploadBtn} onPress={handleMediaPick} disabled={isLoading}>
-                    <Upload size={16} color={colors.ink} />
-                    <Text style={styles.mediaUploadBtnText}>
-                      {contentFile ? "File Selected" : `Choose ${type}`}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
+              {/* Media Content */}
+              {m.type === 'Photo' && m.content && (
+                <div style={{ width: '100%', height: '180px', borderRadius: '10px', overflow: 'hidden', border: '1px solid var(--color-border)' }}>
+                  <img src={m.content} alt={m.title} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                </div>
               )}
 
-              <TouchableOpacity style={styles.saveButton} onPress={handleAddMemory} disabled={isLoading}>
-                {isLoading ? (
-                  <ActivityIndicator color="#ffffff" />
-                ) : (
-                  <Text style={styles.saveButtonText}>Save Memory</Text>
-                )}
-              </TouchableOpacity>
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
-    </View>
+              {m.type === 'Voice Note' && m.content && (
+                <audio controls src={m.content} style={{ width: '100%', marginTop: '8px' }} />
+              )}
+
+              {m.type === 'Written Story' && (
+                <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink)', fontStyle: 'italic', lineHeight: '1.5', margin: 0, padding: '12px', borderRadius: '8px', backgroundColor: 'var(--color-paper-3)', borderLeft: '3px solid var(--color-accent)' }}>
+                  "{m.content}"
+                </p>
+              )}
+
+              <h4 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
+                {m.title}
+              </h4>
+
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', marginTop: 'auto' }}>
+                <span>{m.memory_date}</span>
+                <span style={{ padding: '2px 8px', borderRadius: '12px', backgroundColor: 'var(--color-paper-3)' }}>{m.emotion}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* Add Memory Modal Overlay */}
+      {showAddModal && (
+        <div style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0, 0, 0, 0.5)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '24px' }}>
+          <div className="card-tactile" style={{ maxWidth: '520px', width: '100%', padding: '28px', backgroundColor: 'var(--color-paper-2)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
+                Add New Memory
+              </h3>
+              <button onClick={() => setShowAddModal(false)} style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-ink-muted)' }}>
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={handleAddMemory} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+              {/* Type Select */}
+              <div>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+                  Memory Type
+                </label>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {TYPES.map(t => (
+                    <button
+                      type="button"
+                      key={t}
+                      onClick={() => setType(t)}
+                      className={`btn-premium-secondary ${type === t ? 'is-active' : ''}`}
+                      style={{
+                        backgroundColor: type === t ? 'var(--color-accent)' : 'var(--color-paper-3)',
+                        color: type === t ? '#fff' : 'var(--color-ink)',
+                        padding: '6px 12px',
+                        fontSize: 'var(--text-xs)'
+                      }}
+                    >
+                      {t}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Title */}
+              <div>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+                  Memory Title *
+                </label>
+                <input
+                  type="text"
+                  className="input-premium"
+                  placeholder="e.g. Summer trip to the lake"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
+                />
+              </div>
+
+              {/* Memory Date */}
+              <div>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+                  Memory Date
+                </label>
+                <input
+                  type="date"
+                  className="input-premium"
+                  value={memoryDate}
+                  onChange={(e) => setMemoryDate(e.target.value)}
+                />
+              </div>
+
+              {/* Content / Upload */}
+              {type === 'Written Story' ? (
+                <div>
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+                    Story Content
+                  </label>
+                  <textarea
+                    className="input-premium"
+                    rows={4}
+                    placeholder="Write down the memory story..."
+                    value={storyContent}
+                    onChange={(e) => setStoryContent(e.target.value)}
+                    style={{ resize: 'vertical' }}
+                  />
+                </div>
+              ) : (
+                <div>
+                  <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+                    Upload {type} File
+                  </label>
+                  <label className="btn-premium-secondary" style={{ cursor: 'pointer', display: 'inline-flex', padding: '8px 16px', fontSize: 'var(--text-xs)' }}>
+                    <Upload size={16} style={{ marginRight: '6px' }} />
+                    <span>Select File</span>
+                    <input type="file" accept={type === 'Photo' ? 'image/*' : type === 'Voice Note' ? 'audio/*' : 'video/*'} onChange={handleFileUpload} style={{ display: 'none' }} />
+                  </label>
+                  {fileName && <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', marginLeft: '8px' }}>{fileName}</span>}
+                </div>
+              )}
+
+              {/* Emotion Tag */}
+              <div>
+                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+                  Emotion Tag
+                </label>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                  {EMOTIONS.map(e => (
+                    <button
+                      type="button"
+                      key={e}
+                      onClick={() => setEmotion(e)}
+                      className="btn-premium-secondary"
+                      style={{
+                        backgroundColor: emotion === e ? 'var(--color-accent-tint)' : 'var(--color-paper-3)',
+                        color: emotion === e ? 'var(--color-accent)' : 'var(--color-ink)',
+                        borderColor: emotion === e ? 'var(--color-accent)' : 'var(--color-border)',
+                        padding: '4px 10px',
+                        fontSize: 'var(--text-xs)'
+                      }}
+                    >
+                      {e}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '12px', marginTop: '12px' }}>
+                <button type="button" className="btn-premium-secondary" onClick={() => setShowAddModal(false)} style={{ flex: 1 }}>
+                  Cancel
+                </button>
+                <button type="submit" className="btn-premium" disabled={isLoading || !title.trim()} style={{ flex: 1 }}>
+                  {isLoading ? "Saving..." : "Save Memory"}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
