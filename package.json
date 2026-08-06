@@ -3,6 +3,13 @@
   "private": true,
   "version": "1.0.0",
   "scripts": {
+    "start": "npm --prefix web run dev",
+    "web": "npm --prefix web run dev",
+    "app": "npm --prefix app run start",
+    "tunnel": "npm --prefix app run tunnel",
+    "backend": "npm --prefix backend run start",
+    "android": "npm --prefix app run android",
+    "ios": "npm --prefix app run ios",
     "start:web": "npm --prefix web run dev",
     "build:web": "npm --prefix web run build",
     "start:app": "npm --prefix app run start",
