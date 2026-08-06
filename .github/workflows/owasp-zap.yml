@@ -29,8 +29,7 @@ jobs:
 
       - name: 🔌 Start Mock Backend Server
         run: |
-          cd e2e-tests
-          nohup node mock-supabase/server.js > ../backend.log 2>&1 &
+          nohup node backend/mock-supabase/server.js > backend.log 2>&1 &
 
       - name: ⏳ Wait for API Server to be Ready (Port 54321)
         run: |

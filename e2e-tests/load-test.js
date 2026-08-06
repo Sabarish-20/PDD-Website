@@ -97,7 +97,10 @@ async function main() {
 
   // 1. Start Mock Supabase Server
   console.log('🔌 Spawning Mock Supabase Server...');
-  const mockServer = spawn('node', [path.join(__dirname, 'mock-supabase', 'server.js')], {
+  const mockServerPath = fs.existsSync(path.join(__dirname, '..', 'backend', 'mock-supabase', 'server.js'))
+    ? path.join(__dirname, '..', 'backend', 'mock-supabase', 'server.js')
+    : path.join(__dirname, 'mock-supabase', 'server.js');
+  const mockServer = spawn('node', [mockServerPath], {
     stdio: 'ignore',
     detached: true
   });

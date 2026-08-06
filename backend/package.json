@@ -1,0 +1,15 @@
+{
+  "name": "griefbridge-backend",
+  "version": "1.0.0",
+  "description": "Backend services & database configurations for GriefBridge",
+  "main": "mock-supabase/server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node mock-supabase/server.js",
+    "dev": "node mock-supabase/server.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.21.0"
+  }
+}
