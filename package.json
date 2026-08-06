@@ -2,6 +2,7 @@
   "name": "griefbridge-monorepo",
   "private": true,
   "version": "1.0.0",
+  "main": "app/App.js",
   "scripts": {
     "start": "npm --prefix web run dev",
     "web": "npm --prefix web run dev",
