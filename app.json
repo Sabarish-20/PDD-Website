@@ -1,0 +1,24 @@
+{
+  "expo": {
+    "name": "GriefBridge",
+    "slug": "griefbridge",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "splash": {
+      "resizeMode": "contain",
+      "backgroundColor": "#FCFBF9"
+    },
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#FCFBF9"
+      }
+    },
+    "web": {
+      "bundler": "metro"
+    }
+  }
+}

@@ -1,8 +1,18 @@
 import React, { useState, useEffect } from 'react';
+import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Switch, ActivityIndicator, Image, Alert, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { Heart, LogOut, Key, Check, Info, Settings as Gear, Shield, Bell, Smile, Sliders } from 'lucide-react';
+import { Heart, LogOut, Check, Bell, Shield, Smile, Sliders } from 'lucide-react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { useTheme } from '../theme/theme';
+import * as ImagePicker from 'expo-image-picker';
+
+const RELATIONSHIPS = ["Parent", "Spouse", "Sibling", "Child", "Grandparent", "Friend", "Other"];
+const LOVE_LANGUAGES = ["Words of Affirmation", "Quality Time", "Receiving Gifts", "Acts of Service", "Physical Touch"];
+const GENDERS = ["Female", "Male", "Other"];
 
 export default function Settings({ profile, onSignOut }) {
+  const { colors, typography, spacing, isDark } = useTheme();
+
   // Key config states
   const [geminiKey, setGeminiKey] = useState('');
   const [voiceKey, setVoiceKey] = useState('');
@@ -13,6 +23,7 @@ export default function Settings({ profile, onSignOut }) {
   const [fullName, setFullName] = useState('');
   const [relationship, setRelationship] = useState('Parent');
   const [gender, setGender] = useState('Female');
+  const [description, setDescription] = useState('');
   const [alwaysSaid, setAlwaysSaid] = useState('');
   const [loveLanguage, setLoveLanguage] = useState('Words of Affirmation');
   const [traits, setTraits] = useState('');
@@ -21,7 +32,7 @@ export default function Settings({ profile, onSignOut }) {
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
   // General setting states
-  const [theme, setTheme] = useState('default'); // 'default' (Light) | 'dark'
+  const [themePreference, setThemePreference] = useState('system'); // 'system' | 'light' | 'dark'
   const [milestoneAlerts, setMilestoneAlerts] = useState(true);
   const [dailyPrompts, setDailyPrompts] = useState(true);
   const [privateMode, setPrivateMode] = useState(true);
@@ -31,66 +42,90 @@ export default function Settings({ profile, onSignOut }) {
   const [feedbackSuccess, setFeedbackSuccess] = useState(false);
 
   useEffect(() => {
-    // Ensure default keys are in local storage if not already there
-    if (!localStorage.getItem('gb_gemini_key')) {
-      localStorage.setItem('gb_gemini_key', 'AIzaSyDxaiiRkVL7SvV_K8VphPqlRJ2UfJdOdlE');
-    }
-    if (!localStorage.getItem('gb_voice_key')) {
-      localStorage.setItem('gb_voice_key', 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A');
-    }
-
-    setGeminiKey(localStorage.getItem('gb_gemini_key'));
-    setVoiceKey(localStorage.getItem('gb_voice_key'));
-    setVoiceUrl(localStorage.getItem('gb_voice_url') || '');
-
-    // Load active theme
-    const activeTheme = document.body.classList.contains('dark-theme') ? 'dark' : 'default';
-    setTheme(activeTheme);
-
-    // Prefill profile edit fields
-    if (profile) {
-      setFullName(profile.full_name || '');
-      setRelationship(profile.relationship || 'Parent');
-      setGender(profile.gender || 'Female');
-      setAlwaysSaid(profile.always_said || '');
-      setLoveLanguage(profile.love_language || 'Words of Affirmation');
-      setTraits((profile.personality_traits || []).join(', '));
-      setTopics((profile.topics_loved || []).join(', '));
-      setPhotoUrl(profile.profile_photo_url || '');
-    }
+    loadSettings();
   }, [profile]);
 
-  const handleSaveKeys = (e) => {
-    e.preventDefault();
-    localStorage.setItem('gb_gemini_key', geminiKey.trim());
-    localStorage.setItem('gb_voice_key', voiceKey.trim());
-    localStorage.setItem('gb_voice_url', voiceUrl.trim());
-    setIsSaved(true);
-    setTimeout(() => setIsSaved(false), 3000);
-  };
+  const loadSettings = async () => {
+    try {
+      // Prefill keys from AsyncStorage or fallbacks
+      const storedGemini = await AsyncStorage.getItem('gb_gemini_key') || 'AIzaSyDxaiiRkVL7SvV_K8VphPqlRJ2UfJdOdlE';
+      const storedVoice = await AsyncStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
+      const storedVoiceUrl = await AsyncStorage.getItem('gb_voice_url') || '';
+      const storedTheme = await AsyncStorage.getItem('gb_theme') || 'system';
 
-  const handleThemeChange = (newTheme) => {
-    setTheme(newTheme);
-    if (newTheme === 'dark') {
-      document.body.classList.add('dark-theme');
-    } else {
-      document.body.classList.remove('dark-theme');
+      setGeminiKey(storedGemini);
+      setVoiceKey(storedVoice);
+      setVoiceUrl(storedVoiceUrl);
+      setThemePreference(storedTheme);
+
+      // Prefill profile fields
+      if (profile) {
+        setFullName(profile.full_name || '');
+        setRelationship(profile.relationship || 'Parent');
+        setGender(profile.gender || 'Female');
+        setDescription(profile.description || '');
+        setAlwaysSaid(profile.always_said || '');
+        setLoveLanguage(profile.love_language || 'Words of Affirmation');
+        setTraits((profile.personality_traits || []).join(', '));
+        setTopics((profile.topics_loved || []).join(', '));
+        setPhotoUrl(profile.profile_photo_url || '');
+      }
+    } catch (e) {
+      console.warn("Error loading settings from AsyncStorage:", e);
     }
   };
 
-  const handlePhotoUpload = (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setPhotoUrl(reader.result); // Base64 representation
-    };
-    reader.readAsDataURL(file);
+  const handleSaveKeys = async () => {
+    try {
+      await AsyncStorage.setItem('gb_gemini_key', geminiKey.trim());
+      await AsyncStorage.setItem('gb_voice_key', voiceKey.trim());
+      await AsyncStorage.setItem('gb_voice_url', voiceUrl.trim());
+      setIsSaved(true);
+      setTimeout(() => setIsSaved(false), 3000);
+    } catch (e) {
+      console.error(e);
+    }
   };
 
-  const handleUpdateProfile = async (e) => {
-    e.preventDefault();
+  const handleThemeChange = async (newTheme) => {
+    setThemePreference(newTheme);
+    try {
+      await AsyncStorage.setItem('gb_theme', newTheme);
+      Alert.alert("Theme preference updated", "Theme setting has been saved.");
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  const handlePhotoUpload = async () => {
+    try {
+      const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (status !== 'granted') {
+        alert('Permission is required to access your library!');
+        return;
+      }
+
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        allowsEditing: true,
+        aspect: [1, 1],
+        quality: 0.7,
+        base64: true,
+      });
+
+      if (!result.canceled && result.assets && result.assets.length > 0) {
+        const asset = result.assets[0];
+        const base64Data = asset.base64 
+          ? `data:image/jpeg;base64,${asset.base64}`
+          : asset.uri;
+        setPhotoUrl(base64Data);
+      }
+    } catch (e) {
+      console.warn("Photo upload failed", e);
+    }
+  };
+
+  const handleUpdateProfile = async () => {
     if (!profile) return;
     setIsUpdatingProfile(true);
 
@@ -98,6 +133,7 @@ export default function Settings({ profile, onSignOut }) {
       full_name: fullName.trim(),
       relationship,
       gender,
+      description: description.trim(),
       always_said: alwaysSaid.trim(),
       love_language: loveLanguage,
       personality_traits: traits.split(',').map(t => t.trim()).filter(Boolean),
@@ -121,238 +157,482 @@ export default function Settings({ profile, onSignOut }) {
     }
   };
 
-  const handleSendFeedback = (e) => {
-    e.preventDefault();
+  const handleSendFeedback = () => {
     if (!feedback.trim()) return;
     setFeedbackSuccess(true);
     setFeedback('');
     setTimeout(() => setFeedbackSuccess(false), 4000);
   };
 
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.paper,
+    },
+    scrollContent: {
+      padding: spacing.s5,
+      paddingBottom: spacing.s16,
+      alignItems: 'center',
+    },
+    headerRow: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingBottom: spacing.s4,
+      marginBottom: spacing.s5,
+      width: '100%',
+      maxWidth: 680,
+    },
+    title: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontSize: typography.xxl,
+      fontWeight: 'bold',
+      color: colors.ink,
+    },
+    subtitle: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: 2,
+    },
+    card: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s5,
+      marginBottom: spacing.s5,
+      width: '100%',
+      maxWidth: 680,
+    },
+    cardTitle: {
+      fontSize: typography.base,
+      fontWeight: 'bold',
+      color: colors.ink,
+      marginBottom: spacing.s4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s2,
+    },
+    avatarRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s4,
+      marginBottom: spacing.s4,
+    },
+    avatar: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      borderColor: colors.border,
+      borderWidth: 2,
+      justifyContent: 'center',
+      alignItems: 'center',
+      overflow: 'hidden',
+      backgroundColor: colors.paper3,
+    },
+    avatarImage: {
+      width: '100%',
+      height: '100%',
+    },
+    uploadBtn: {
+      backgroundColor: colors.paper3,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+    },
+    uploadBtnText: {
+      color: colors.ink,
+      fontSize: typography.xs,
+      fontWeight: '600',
+    },
+    formGroup: {
+      marginBottom: spacing.s4,
+    },
+    label: {
+      fontSize: typography.xs,
+      fontWeight: '600',
+      color: colors.inkMuted,
+      marginBottom: spacing.s2,
+    },
+    input: {
+      backgroundColor: colors.paper,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingVertical: Platform.OS === 'ios' ? spacing.s3 : spacing.s2,
+      paddingHorizontal: spacing.s4,
+      fontSize: typography.base,
+      color: colors.ink,
+    },
+    textArea: {
+      minHeight: 80,
+      textAlignVertical: 'top',
+    },
+    row: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.s2,
+    },
+    selectorItem: {
+      paddingVertical: spacing.s2,
+      paddingHorizontal: spacing.s4,
+      borderRadius: 20,
+      borderWidth: 1,
+      borderColor: colors.border,
+      backgroundColor: colors.paper,
+    },
+    selectorItemActive: {
+      backgroundColor: colors.accent,
+      borderColor: colors.accent,
+    },
+    selectorText: {
+      fontSize: typography.xs,
+      color: colors.ink,
+      fontWeight: '500',
+    },
+    selectorTextActive: {
+      color: '#ffffff',
+    },
+    actionBtn: {
+      backgroundColor: colors.accent,
+      paddingVertical: spacing.s3,
+      paddingHorizontal: spacing.s6,
+      borderRadius: 12,
+      alignSelf: 'flex-start',
+    },
+    actionBtnText: {
+      color: '#ffffff',
+      fontWeight: 'bold',
+      fontSize: typography.sm,
+    },
+    switchRow: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      paddingVertical: spacing.s3,
+    },
+    switchRowBorder: {
+      borderTopWidth: 1,
+      borderTopColor: colors.border,
+      marginTop: spacing.s3,
+      paddingTop: spacing.s3,
+    },
+    switchLabel: {
+      fontSize: typography.sm,
+      fontWeight: '600',
+      color: colors.ink,
+    },
+    switchSub: {
+      fontSize: typography.xs,
+      color: colors.inkMuted,
+      marginTop: 2,
+    },
+    feedbackSuccess: {
+      fontSize: typography.xs,
+      color: colors.success,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 4,
+      marginTop: spacing.s2,
+    },
+    logoutCard: {
+      borderLeftWidth: 4,
+      borderLeftColor: colors.error,
+    },
+    logoutBtn: {
+      backgroundColor: colors.error,
+      paddingVertical: spacing.s3,
+      paddingHorizontal: spacing.s5,
+      borderRadius: 12,
+      alignSelf: 'flex-start',
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s2,
+    }
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px', maxWidth: '680px', margin: '0 auto', width: '100%', paddingBottom: '40px' }}>
-      
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent} keyboardShouldPersistTaps="handled">
       {/* Header */}
-      <div style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '16px' }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)' }}>Settings</h1>
-        <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)' }}>Manage keys, preferences, account settings, and edit memorial profile details</p>
-      </div>
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>Settings</Text>
+        <Text style={styles.subtitle}>Manage keys, preferences, account settings, and edit memorial profile details</Text>
+      </View>
 
-      {/* Edit Profile Form */}
-      {profile && (
-        <div className="card-tactile">
-          <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <Heart size={18} style={{ color: 'var(--color-accent)' }} /> Edit Memorial Profile
-          </h3>
+      {/* Edit Profile */}
+      {profile ? (
+        <View style={styles.card}>
+          <Text style={styles.cardTitle}>
+            <Heart size={18} color={colors.accent} fill={colors.accent} /> Edit Memorial Profile
+          </Text>
 
-          <form onSubmit={handleUpdateProfile} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            
-            {/* Avatar display & update */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '8px' }}>
-              <div style={{ width: '64px', height: '64px', borderRadius: '50%', overflow: 'hidden', border: '2px solid var(--color-accent)', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: 'var(--color-paper-3)' }}>
-                {photoUrl ? (
-                  <img src={photoUrl} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-                ) : (
-                  <Heart size={24} style={{ color: 'var(--color-accent)' }} />
-                )}
-              </div>
-              <div>
-                <label className="btn-premium btn-premium-secondary" style={{ cursor: 'pointer', fontSize: 'var(--text-xs)', padding: '6px 12px' }}>
-                  Upload Photo
-                  <input type="file" accept="image/*" onChange={handlePhotoUpload} style={{ display: 'none' }} />
-                </label>
-              </div>
-            </div>
+          <View style={styles.avatarRow}>
+            <View style={styles.avatar}>
+              {photoUrl ? (
+                <Image source={{ uri: photoUrl }} style={styles.avatarImage} />
+              ) : (
+                <Heart size={24} color={colors.accent} />
+              )}
+            </View>
+            <TouchableOpacity style={styles.uploadBtn} onPress={handlePhotoUpload}>
+              <Text style={styles.uploadBtnText}>Upload Photo</Text>
+            </TouchableOpacity>
+          </View>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Full Name</label>
-                <input 
-                  type="text" 
-                  className="input-premium" 
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  required 
-                />
-              </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Full Name</Text>
+            <TextInput 
+              style={styles.input}
+              value={fullName}
+              onChangeText={setFullName}
+              editable={!isUpdatingProfile}
+            />
+          </View>
 
-              <div>
-                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Relationship</label>
-                <select className="input-premium" value={relationship} onChange={(e) => setRelationship(e.target.value)}>
-                  {['Parent', 'Spouse', 'Sibling', 'Child', 'Grandparent', 'Friend', 'Other'].map(r => (
-                    <option key={r} value={r}>{r}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Relationship</Text>
+            <View style={styles.row}>
+              {RELATIONSHIPS.map(rel => {
+                const active = relationship === rel;
+                return (
+                  <TouchableOpacity 
+                    key={rel}
+                    style={[styles.selectorItem, active && styles.selectorItemActive]}
+                    onPress={() => setRelationship(rel)}
+                    disabled={isUpdatingProfile}
+                  >
+                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{rel}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
-              <div>
-                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Gender</label>
-                <select className="input-premium" value={gender} onChange={(e) => setGender(e.target.value)}>
-                  <option value="Female">Female</option>
-                  <option value="Male">Male</option>
-                </select>
-              </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Biography / Description</Text>
+            <TextInput 
+              style={[styles.input, styles.textArea]}
+              value={description}
+              onChangeText={setDescription}
+              multiline
+              numberOfLines={3}
+              placeholder="Describe their background..."
+              placeholderTextColor={colors.inkMuted}
+              editable={!isUpdatingProfile}
+            />
+          </View>
 
-              <div>
-                <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Love Language</label>
-                <select className="input-premium" value={loveLanguage} onChange={(e) => setLoveLanguage(e.target.value)}>
-                  {['Words of Affirmation', 'Quality Time', 'Receiving Gifts', 'Acts of Service', 'Physical Touch'].map(l => (
-                    <option key={l} value={l}>{l}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Gender</Text>
+            <View style={styles.row}>
+              {GENDERS.map(g => {
+                const active = gender === g;
+                return (
+                  <TouchableOpacity 
+                    key={g}
+                    style={[styles.selectorItem, active && styles.selectorItemActive]}
+                    onPress={() => setGender(g)}
+                    disabled={isUpdatingProfile}
+                  >
+                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{g}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Personality Traits (comma-separated)</label>
-              <input 
-                type="text" 
-                className="input-premium" 
-                placeholder="Loving, Caring, Wise, Humorous"
-                value={traits}
-                onChange={(e) => setTraits(e.target.value)}
-              />
-            </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Love Language</Text>
+            <View style={styles.row}>
+              {LOVE_LANGUAGES.map(l => {
+                const active = loveLanguage === l;
+                return (
+                  <TouchableOpacity 
+                    key={l}
+                    style={[styles.selectorItem, active && styles.selectorItemActive]}
+                    onPress={() => setLoveLanguage(l)}
+                    disabled={isUpdatingProfile}
+                  >
+                    <Text style={[styles.selectorText, active && styles.selectorTextActive]}>{l}</Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Topics Loved (comma-separated)</label>
-              <input 
-                type="text" 
-                className="input-premium" 
-                placeholder="Gardening, History, Classic Music"
-                value={topics}
-                onChange={(e) => setTopics(e.target.value)}
-              />
-            </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Personality Traits (comma-separated)</Text>
+            <TextInput 
+              style={styles.input}
+              placeholder="Loving, Caring, Wise"
+              placeholderTextColor={colors.inkMuted}
+              value={traits}
+              onChangeText={setTraits}
+              editable={!isUpdatingProfile}
+            />
+          </View>
 
-            <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Something They Always Said</label>
-              <textarea 
-                className="input-premium" 
-                rows={2}
-                placeholder="Everything will be alright in the end."
-                value={alwaysSaid}
-                onChange={(e) => setAlwaysSaid(e.target.value)}
-              />
-            </div>
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Topics Loved (comma-separated)</Text>
+            <TextInput 
+              style={styles.input}
+              placeholder="Gardening, History, Classic Music"
+              placeholderTextColor={colors.inkMuted}
+              value={topics}
+              onChangeText={setTopics}
+              editable={!isUpdatingProfile}
+            />
+          </View>
 
-            <button type="submit" className={`btn-premium ${isUpdatingProfile ? 'is-loading' : ''}`} disabled={isUpdatingProfile} style={{ alignSelf: 'flex-start' }}>
-              Update Profile
-            </button>
-          </form>
-        </div>
-      )}
+          <View style={styles.formGroup}>
+            <Text style={styles.label}>Something They Always Said</Text>
+            <TextInput 
+              style={[styles.input, { minHeight: 60 }]}
+              value={alwaysSaid}
+              onChangeText={setAlwaysSaid}
+              multiline
+              numberOfLines={2}
+              editable={!isUpdatingProfile}
+            />
+          </View>
 
-      {/* Appearance Section */}
-      <div className="card-tactile">
-        <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Sliders size={18} style={{ color: 'var(--color-accent)' }} /> Appearance
-        </h3>
+          <TouchableOpacity style={styles.actionBtn} onPress={handleUpdateProfile} disabled={isUpdatingProfile}>
+            {isUpdatingProfile ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.actionBtnText}>Update Profile</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      ) : null}
+
+      {/* Developer API Keys */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>
+          <Sliders size={18} color={colors.accent} /> API Developer Settings
+        </Text>
         
-        <div>
-          <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '8px' }}>Theme Selection</label>
-          <div style={{ display: 'flex', gap: '12px' }}>
-            <button 
-              onClick={() => handleThemeChange('default')} 
-              className={`btn-premium btn-premium-secondary ${theme === 'default' ? 'is-active' : ''}`}
-              style={{ flex: 1, padding: '10px 0', borderRadius: '12px', borderColor: theme === 'default' ? 'var(--color-accent)' : '' }}
-            >
-              Vibrant Light
-            </button>
-            <button 
-              onClick={() => handleThemeChange('dark')} 
-              className={`btn-premium btn-premium-secondary ${theme === 'dark' ? 'is-active' : ''}`}
-              style={{ flex: 1, padding: '10px 0', borderRadius: '12px', borderColor: theme === 'dark' ? 'var(--color-accent)' : '' }}
-            >
-              Night Foundry (Dark)
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Notifications section */}
-      <div className="card-tactile">
-        <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Bell size={18} style={{ color: 'var(--color-accent)' }} /> Notifications
-        </h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <p style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Milestone Alerts</p>
-              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)' }}>Get notified on anniversaries and special dates</p>
-            </div>
-            <input type="checkbox" checked={milestoneAlerts} onChange={(e) => setMilestoneAlerts(e.target.checked)} style={{ transform: 'scale(1.2)' }} />
-          </div>
-
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderTop: '1px solid var(--color-border)', paddingTop: '12px' }}>
-            <div>
-              <p style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Daily Journal Prompts</p>
-              <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)' }}>Remind me to write my daily reflection logs</p>
-            </div>
-            <input type="checkbox" checked={dailyPrompts} onChange={(e) => setDailyPrompts(e.target.checked)} style={{ transform: 'scale(1.2)' }} />
-          </div>
-        </div>
-      </div>
-
-      {/* Privacy Section */}
-      <div className="card-tactile">
-        <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Shield size={18} style={{ color: 'var(--color-accent)' }} /> Privacy
-        </h3>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <div>
-            <p style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Private by default</p>
-            <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)' }}>Ensure your logs and memories are fully hidden from guest links</p>
-          </div>
-          <input type="checkbox" checked={privateMode} onChange={(e) => setPrivateMode(e.target.checked)} style={{ transform: 'scale(1.2)' }} />
-        </div>
-      </div>
-
-
-
-      {/* Send feedback Section */}
-      <div className="card-tactile">
-        <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Smile size={18} style={{ color: 'var(--color-accent)' }} /> Send Feedback
-        </h3>
-        <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginBottom: '12px' }}>
-          Share your experience or report bugs directly to the team.
-        </p>
-
-        <form onSubmit={handleSendFeedback} style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-          <textarea 
-            className="input-premium" 
-            rows={3} 
-            placeholder="Type your feedback here..." 
-            value={feedback}
-            onChange={(e) => setFeedback(e.target.value)}
-            required
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>Gemini API Key</Text>
+          <TextInput 
+            style={styles.input}
+            value={geminiKey}
+            onChangeText={setGeminiKey}
+            secureTextEntry
+            placeholder="AIzaSy..."
+            placeholderTextColor={colors.inkMuted}
           />
-          <button type="submit" className="btn-premium" style={{ alignSelf: 'flex-start' }} disabled={!feedback.trim()}>
-            Submit Feedback
-          </button>
-          
-          {feedbackSuccess && (
-            <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-success)', display: 'inline-flex', alignItems: 'center', gap: '4px' }}>
-              <Check size={14} /> Thank you! Your feedback has been sent.
-            </span>
-          )}
-        </form>
-      </div>
+        </View>
 
-      {/* Log out section */}
-      <div className="card-tactile" style={{ borderLeft: '4px solid var(--color-error)' }}>
-        <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600, marginBottom: '8px' }}>Log Out</h3>
-        <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginBottom: '16px' }}>
-          Disconnect your session from this browser. This does not delete any of your saved memorial profile data.
-        </p>
-        <button className="btn-premium" style={{ backgroundColor: 'var(--color-error)', color: '#fff' }} onClick={onSignOut}>
-          <LogOut size={16} /> Log Out
-        </button>
-      </div>
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>DashScope Voice Key</Text>
+          <TextInput 
+            style={styles.input}
+            value={voiceKey}
+            onChangeText={setVoiceKey}
+            secureTextEntry
+            placeholder="sk-ws-..."
+            placeholderTextColor={colors.inkMuted}
+          />
+        </View>
 
-    </div>
+        <View style={styles.formGroup}>
+          <Text style={styles.label}>DashScope Custom URL (Optional)</Text>
+          <TextInput 
+            style={styles.input}
+            value={voiceUrl}
+            onChangeText={setVoiceUrl}
+            placeholder="https://..."
+            placeholderTextColor={colors.inkMuted}
+          />
+        </View>
+
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <TouchableOpacity style={styles.actionBtn} onPress={handleSaveKeys}>
+            <Text style={styles.actionBtnText}>Save Keys</Text>
+          </TouchableOpacity>
+          {isSaved ? (
+            <Text style={{ color: colors.success, fontSize: typography.xs, fontWeight: 'bold' }}>
+              <Check size={14} color={colors.success} /> Saved Successfully
+            </Text>
+          ) : null}
+        </View>
+      </View>
+
+      {/* Notifications */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Notifications</Text>
+        
+        <View style={styles.switchRow}>
+          <View>
+            <Text style={styles.switchLabel}>Milestone Alerts</Text>
+            <Text style={styles.switchSub}>Get notified on anniversaries and special dates</Text>
+          </View>
+          <Switch value={milestoneAlerts} onValueChange={setMilestoneAlerts} thumbColor={milestoneAlerts ? colors.accent : '#f4f3f4'} trackColor={{ false: '#767577', true: colors.accentTint }} />
+        </View>
+
+        <View style={[styles.switchRow, styles.switchRowBorder]}>
+          <View>
+            <Text style={styles.switchLabel}>Daily Journal Prompts</Text>
+            <Text style={styles.switchSub}>Remind me to write my daily reflections</Text>
+          </View>
+          <Switch value={dailyPrompts} onValueChange={setDailyPrompts} thumbColor={dailyPrompts ? colors.accent : '#f4f3f4'} trackColor={{ false: '#767577', true: colors.accentTint }} />
+        </View>
+      </View>
+
+      {/* Privacy */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>
+          <Shield size={18} color={colors.accent} /> Privacy
+        </Text>
+        <View style={styles.switchRow}>
+          <View>
+            <Text style={styles.switchLabel}>Private by default</Text>
+            <Text style={styles.switchSub}>Ensure your reflections are hidden from public invite links</Text>
+          </View>
+          <Switch value={privateMode} onValueChange={setPrivateMode} thumbColor={privateMode ? colors.accent : '#f4f3f4'} trackColor={{ false: '#767577', true: colors.accentTint }} />
+        </View>
+      </View>
+
+      {/* Feedback */}
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>
+          <Smile size={18} color={colors.accent} /> Send Feedback
+        </Text>
+        <Text style={[styles.switchSub, { marginBottom: spacing.s3 }]}>
+          Share your experience or report bugs directly to the team.
+        </Text>
+        <TextInput 
+          style={[styles.input, styles.textArea]}
+          placeholder="Type your feedback here..."
+          placeholderTextColor={colors.inkMuted}
+          value={feedback}
+          onChangeText={setFeedback}
+          multiline
+          numberOfLines={3}
+        />
+        <TouchableOpacity style={[styles.actionBtn, { marginTop: spacing.s3 }]} onPress={handleSendFeedback} disabled={!feedback.trim()}>
+          <Text style={styles.actionBtnText}>Submit Feedback</Text>
+        </TouchableOpacity>
+        {feedbackSuccess ? (
+          <Text style={styles.feedbackSuccess}>
+            <Check size={14} color={colors.success} /> Thank you! Your feedback has been sent.
+          </Text>
+        ) : null}
+      </View>
+
+      {/* Log out */}
+      <View style={[styles.card, styles.logoutCard]}>
+        <Text style={styles.cardTitle}>Log Out</Text>
+        <Text style={[styles.switchSub, { marginBottom: spacing.s4 }]}>
+          Disconnect your session from this device. Your saved data is stored securely in Supabase.
+        </Text>
+        <TouchableOpacity style={styles.logoutBtn} onPress={onSignOut}>
+          <LogOut size={16} color="#ffffff" />
+          <Text style={styles.actionBtnText}>Log Out</Text>
+        </TouchableOpacity>
+      </View>
+    </ScrollView>
   );
 }

@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS public.profiles (
     love_language TEXT,
     topics_loved TEXT[] DEFAULT '{}',
     voice_id TEXT,
+    description TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()) NOT NULL
 );
 

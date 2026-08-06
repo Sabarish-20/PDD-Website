@@ -1,10 +1,21 @@
 import React, { useEffect, useState } from 'react';
+import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, ActivityIndicator, Dimensions, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { Heart, MessageSquare, PhoneCall, BookOpen, Library, Calendar, Star, Quote, Play, Film, Volume2 } from 'lucide-react';
+import { Heart, MessageSquare, PhoneCall, BookOpen, Library, Star, Quote, Play, Film, Volume2 } from 'lucide-react-native';
+import { useTheme } from '../theme/theme';
 
 export default function Dashboard({ profile, memories, setMemories, setActiveTab }) {
+  const { colors, typography, spacing } = useTheme();
   const [memoryOfTheDay, setMemoryOfTheDay] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [screenWidth, setScreenWidth] = useState(Dimensions.get('window').width);
+
+  useEffect(() => {
+    const subscription = Dimensions.addEventListener('change', ({ window }) => {
+      setScreenWidth(window.width);
+    });
+    return () => subscription.remove();
+  }, []);
 
   useEffect(() => {
     fetchMemories();
@@ -24,7 +35,6 @@ export default function Dashboard({ profile, memories, setMemories, setActiveTab
       if (data) {
         setMemories(data);
         if (data.length > 0) {
-          // Select Memory of the Day deterministically based on today's calendar day
           const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
           const index = dayOfYear % data.length;
           setMemoryOfTheDay(data[index]);
@@ -46,164 +56,433 @@ export default function Dashboard({ profile, memories, setMemories, setActiveTab
     });
   };
 
+  // Determine layout sizes based on screen width
+  const isWebOrTablet = screenWidth > 600;
+  const cardWidth = isWebOrTablet ? '48%' : '100%';
+
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.paper,
+    },
+    scrollContent: {
+      padding: spacing.s5,
+      paddingBottom: spacing.s16,
+    },
+    headerRow: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingBottom: spacing.s4,
+      marginBottom: spacing.s5,
+    },
+    welcomeTitle: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontSize: typography.xxl,
+      fontWeight: 'bold',
+      color: colors.ink,
+      textTransform: 'lowercase',
+    },
+    dateText: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: spacing.s1,
+    },
+    featuredCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s5,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s4,
+      marginBottom: spacing.s6,
+    },
+    avatar: {
+      width: 64,
+      height: 64,
+      borderRadius: 32,
+      backgroundColor: colors.paper3,
+      borderColor: colors.border,
+      borderWidth: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+      overflow: 'hidden',
+    },
+    avatarImage: {
+      width: '100%',
+      height: '100%',
+    },
+    featuredInfo: {
+      flex: 1,
+    },
+    profileName: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontSize: typography.lg,
+      fontWeight: 'bold',
+      color: colors.ink,
+    },
+    profileMeta: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: 2,
+    },
+    alwaysSaidText: {
+      fontStyle: 'italic',
+      fontSize: typography.sm,
+      color: colors.accent,
+      marginTop: spacing.s2,
+    },
+    editButton: {
+      backgroundColor: colors.paper3,
+      borderColor: colors.border,
+      borderWidth: 1,
+      paddingVertical: spacing.s2,
+      paddingHorizontal: spacing.s3,
+      borderRadius: 8,
+    },
+    editButtonText: {
+      color: colors.ink,
+      fontSize: typography.xs,
+      fontWeight: '600',
+    },
+    grid: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: spacing.s4,
+      justifyContent: 'space-between',
+      marginBottom: spacing.s6,
+    },
+    actionCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s5,
+      width: cardWidth,
+      minHeight: 140,
+    },
+    actionIconWrapper: {
+      marginBottom: spacing.s3,
+    },
+    actionTitle: {
+      fontSize: typography.base,
+      fontWeight: 'bold',
+      color: colors.ink,
+      marginBottom: spacing.s1,
+    },
+    actionDesc: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      lineHeight: 16,
+    },
+    sectionTitle: {
+      fontSize: typography.xl,
+      fontWeight: 'bold',
+      color: colors.ink,
+      marginBottom: spacing.s4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s2,
+    },
+    dayMemoryCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s6,
+      gap: spacing.s4,
+    },
+    dayMemoryHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    dayMemoryType: {
+      fontSize: typography.xs,
+      color: colors.accent,
+      fontWeight: '700',
+      textTransform: 'uppercase',
+      letterSpacing: 0.5,
+    },
+    dayMemoryDate: {
+      fontSize: typography.xs,
+      color: colors.inkMuted,
+    },
+    photoContainer: {
+      width: '100%',
+      height: 240,
+      borderRadius: 12,
+      borderColor: colors.border,
+      borderWidth: 1,
+      overflow: 'hidden',
+    },
+    photoImage: {
+      width: '100%',
+      height: '100%',
+    },
+    videoContainer: {
+      position: 'relative',
+      width: '100%',
+      height: 180,
+      borderRadius: 12,
+      backgroundColor: colors.paper3,
+      borderColor: colors.border,
+      borderWidth: 1,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    playBtn: {
+      position: 'absolute',
+      width: 48,
+      height: 48,
+      borderRadius: 24,
+      backgroundColor: colors.accent,
+      justifyContent: 'center',
+      alignItems: 'center',
+    },
+    audioContainer: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s4,
+      padding: spacing.s4,
+      borderRadius: 12,
+      backgroundColor: colors.paper3,
+      borderColor: colors.border,
+      borderWidth: 1,
+    },
+    audioProgress: {
+      flex: 1,
+      height: 4,
+      backgroundColor: colors.border,
+      borderRadius: 2,
+      position: 'relative',
+    },
+    audioProgressBar: {
+      position: 'absolute',
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: '40%',
+      backgroundColor: colors.accent,
+      borderRadius: 2,
+    },
+    audioPlayBtn: {
+      backgroundColor: colors.accent,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+    },
+    audioPlayBtnText: {
+      color: '#ffffff',
+      fontSize: typography.xs,
+      fontWeight: 'bold',
+    },
+    storyContainer: {
+      padding: spacing.s5,
+      borderRadius: 12,
+      backgroundColor: colors.paper3,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderLeftWidth: 4,
+      borderLeftColor: colors.accent,
+    },
+    quoteIcon: {
+      color: colors.accentTint,
+      marginBottom: spacing.s2,
+    },
+    storyText: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontStyle: 'italic',
+      fontSize: typography.base,
+      lineHeight: 22,
+      color: colors.ink,
+    },
+    dayMemoryTitle: {
+      fontSize: typography.lg,
+      fontWeight: 'bold',
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      color: colors.ink,
+    },
+    emptyCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: 40,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    emptyText: {
+      color: colors.inkMuted,
+      fontSize: typography.base,
+      marginBottom: spacing.s4,
+      textAlign: 'center',
+    },
+    addMemoryBtn: {
+      backgroundColor: colors.accent,
+      paddingVertical: spacing.s3,
+      paddingHorizontal: spacing.s6,
+      borderRadius: 12,
+    },
+    addMemoryBtnText: {
+      color: '#ffffff',
+      fontWeight: 'bold',
+      fontSize: typography.sm,
+    }
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
       {/* Welcome Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', borderBottom: '1px solid var(--color-border)', paddingBottom: '16px' }}>
-        <div>
-          <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)' }}>
-            hello, {profile?.full_name ? `${profile.full_name}’s space` : 'friend'}
-          </h1>
-          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)', marginTop: '4px' }}>
-            {new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
-          </p>
-        </div>
-      </div>
+      <View style={styles.headerRow}>
+        <Text style={styles.welcomeTitle}>
+          hello, {profile?.full_name ? `${profile.full_name}’s space` : 'friend'}
+        </Text>
+        <Text style={styles.dateText}>
+          {new Date().toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+        </Text>
+      </View>
 
-      {/* Featured Memorial Card */}
-      {profile && (
-        <div className="card-tactile" style={{ display: 'flex', alignItems: 'center', gap: '20px', padding: '20px' }}>
-          <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: 'var(--color-paper-3)', overflow: 'hidden', border: '1px solid var(--color-border)', flexShrink: 0, display: 'flex', justifyContent: 'center', alignItems: 'center' }}>
+      {/* Profile Card */}
+      {profile ? (
+        <View style={styles.featuredCard}>
+          <View style={styles.avatar}>
             {profile.profile_photo_url ? (
-              <img src={profile.profile_photo_url} alt={profile.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+              <Image source={{ uri: profile.profile_photo_url }} style={styles.avatarImage} />
             ) : (
-              <Heart size={28} style={{ color: 'var(--color-accent)' }} />
+              <Heart size={28} color={colors.accent} fill={colors.accent} />
             )}
-          </div>
-          <div style={{ flex: 1 }}>
-            <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontWeight: 600 }}>{profile.full_name}</h3>
-            <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginTop: '2px' }}>
+          </View>
+          <View style={styles.featuredInfo}>
+            <Text style={styles.profileName}>{profile.full_name}</Text>
+            <Text style={styles.profileMeta}>
               Relationship: {profile.relationship} {profile.gender ? `• Gender: ${profile.gender}` : ''}
-            </p>
-            {profile.always_said && (
-              <p style={{ fontStyle: 'italic', fontSize: 'var(--text-sm)', color: 'var(--color-accent)', marginTop: '8px' }}>
+            </Text>
+            {profile.always_said ? (
+              <Text style={styles.alwaysSaidText}>
                 "Always said: {profile.always_said}"
-              </p>
-            )}
-          </div>
-          <button className="btn-premium btn-premium-secondary" style={{ padding: '8px 16px', fontSize: 'var(--text-xs)' }} onClick={() => setActiveTab('settings')}>
-            Edit Profile
-          </button>
-        </div>
-      )}
+              </Text>
+            ) : null}
+          </View>
+          <TouchableOpacity style={styles.editButton} onPress={() => setActiveTab('settings')}>
+            <Text style={styles.editButtonText}>Edit</Text>
+          </TouchableOpacity>
+        </View>
+      ) : null}
 
-      {/* Quick Action Navigation Grid */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+      {/* Grid of Quick Actions */}
+      <View style={styles.grid}>
         
-        <div className="card-tactile" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '12px' }} onClick={() => setActiveTab('chat')}>
-          <div style={{ color: 'oklch(62% 0.16 290)' }}>
-            <MessageSquare size={28} />
-          </div>
-          <h3 style={{ fontSize: 'var(--text-base)' }}>Chat Companion</h3>
-          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', lineHeight: 1.4 }}>
+        {/* Chat */}
+        <TouchableOpacity style={styles.actionCard} onPress={() => setActiveTab('chat')}>
+          <View style={styles.actionIconWrapper}>
+            <MessageSquare size={28} color="#9C4DCC" />
+          </View>
+          <Text style={styles.actionTitle}>Chat Companion</Text>
+          <Text style={styles.actionDesc}>
             Chat with a simulated AI personality designed around their traits and favorite topics.
-          </p>
-        </div>
+          </Text>
+        </TouchableOpacity>
 
-        <div className="card-tactile" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '12px' }} onClick={() => setActiveTab('voice')}>
-          <div style={{ color: 'oklch(62% 0.16 350)' }}>
-            <PhoneCall size={28} />
-          </div>
-          <h3 style={{ fontSize: 'var(--text-base)' }}>Voice Call</h3>
-          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', lineHeight: 1.4 }}>
+        {/* Voice Call */}
+        <TouchableOpacity style={styles.actionCard} onPress={() => setActiveTab('voice')}>
+          <View style={styles.actionIconWrapper}>
+            <PhoneCall size={28} color="#E85E9E" />
+          </View>
+          <Text style={styles.actionTitle}>Voice Call</Text>
+          <Text style={styles.actionDesc}>
             Simulate a warm real-time audio phone conversation speaking back and forth.
-          </p>
-        </div>
+          </Text>
+        </TouchableOpacity>
 
-        <div className="card-tactile" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '12px' }} onClick={() => setActiveTab('journal')}>
-          <div style={{ color: 'oklch(70% 0.15 60)' }}>
-            <BookOpen size={28} />
-          </div>
-          <h3 style={{ fontSize: 'var(--text-base)' }}>Grief Journal</h3>
-          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', lineHeight: 1.4 }}>
+        {/* Grief Journal */}
+        <TouchableOpacity style={styles.actionCard} onPress={() => setActiveTab('journal')}>
+          <View style={styles.actionIconWrapper}>
+            <BookOpen size={28} color="#DDA83A" />
+          </View>
+          <Text style={styles.actionTitle}>Grief Journal</Text>
+          <Text style={styles.actionDesc}>
             Write daily reflections, complete emotional logs, and review summaries of your progress.
-          </p>
-        </div>
+          </Text>
+        </TouchableOpacity>
 
-        <div className="card-tactile" style={{ cursor: 'pointer', display: 'flex', flexDirection: 'column', gap: '12px' }} onClick={() => setActiveTab('vault')}>
-          <div style={{ color: 'oklch(65% 0.14 180)' }}>
-            <Library size={28} />
-          </div>
-          <h3 style={{ fontSize: 'var(--text-base)' }}>Memory Vault</h3>
-          <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', lineHeight: 1.4 }}>
+        {/* Memory Vault */}
+        <TouchableOpacity style={styles.actionCard} onPress={() => setActiveTab('vault')}>
+          <View style={styles.actionIconWrapper}>
+            <Library size={28} color="#36A3A6" />
+          </View>
+          <Text style={styles.actionTitle}>Memory Vault</Text>
+          <Text style={styles.actionDesc}>
             Save and catalog photos, videos, voice recordings, and stories tagging them with emotions.
-          </p>
-        </div>
+          </Text>
+        </TouchableOpacity>
 
-      </div>
+      </View>
 
       {/* Memory of the Day */}
-      <div style={{ marginTop: '12px' }}>
-        <h2 style={{ fontSize: 'var(--text-xl)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Star size={20} fill="var(--color-accent)" color="var(--color-accent)" /> Memory of the Day
-        </h2>
+      <View style={{ marginTop: spacing.s2 }}>
+        <Text style={styles.sectionTitle}>
+          <Star size={20} color={colors.accent} fill={colors.accent} /> Memory of the Day
+        </Text>
 
         {isLoading ? (
-          <div style={{ padding: '40px', textAlign: 'center', color: 'var(--color-ink-muted)' }}>Loading memories...</div>
+          <ActivityIndicator color={colors.accent} size="large" style={{ marginVertical: 40 }} />
         ) : memoryOfTheDay ? (
-          <div className="card-tactile" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-accent)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {memoryOfTheDay.type}
-              </span>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)' }}>
+          <View style={styles.dayMemoryCard}>
+            <View style={styles.dayMemoryHeader}>
+              <Text style={styles.dayMemoryType}>{memoryOfTheDay.type}</Text>
+              <Text style={styles.dayMemoryDate}>
                 {formatDate(memoryOfTheDay.memory_date)} • Tagged {memoryOfTheDay.emotion}
-              </span>
-            </div>
+              </Text>
+            </View>
 
             {/* Media Rendering */}
-            {memoryOfTheDay.type === 'Photo' && memoryOfTheDay.content && (
-              <div style={{ width: '100%', maxHeight: '300px', borderRadius: '12px', overflow: 'hidden', border: '1px solid var(--color-border)' }}>
-                <img src={memoryOfTheDay.content} alt={memoryOfTheDay.title} style={{ width: '100%', height: '100%', objectFit: 'contain', maxHeight: '300px' }} />
-              </div>
-            )}
+            {memoryOfTheDay.type === 'Photo' && memoryOfTheDay.content ? (
+              <View style={styles.photoContainer}>
+                <Image source={{ uri: memoryOfTheDay.content }} resizeMode="cover" style={styles.photoImage} />
+              </View>
+            ) : null}
 
-            {memoryOfTheDay.type === 'Video' && (
-              <div style={{ position: 'relative', width: '100%', height: '180px', borderRadius: '12px', backgroundColor: 'var(--color-paper-3)', display: 'flex', justifyContent: 'center', alignItems: 'center', border: '1px solid var(--color-border)' }}>
-                <Film size={40} style={{ color: 'var(--color-accent)' }} />
-                <div style={{ position: 'absolute', width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'var(--color-accent)', display: 'flex', justifyContent: 'center', alignItems: 'center', color: '#fff', cursor: 'pointer' }}>
-                  <Play size={20} style={{ marginLeft: '4px' }} />
-                </div>
-              </div>
-            )}
+            {memoryOfTheDay.type === 'Video' ? (
+              <View style={styles.videoContainer}>
+                <Film size={40} color={colors.accent} />
+                <View style={styles.playBtn}>
+                  <Play size={20} color="#ffffff" style={{ marginLeft: 4 }} />
+                </View>
+              </View>
+            ) : null}
 
-            {memoryOfTheDay.type === 'Voice Note' && (
-              <div style={{ display: 'flex', alignItems: 'center', gap: '16px', padding: '16px', borderRadius: '12px', backgroundColor: 'var(--color-paper-3)', border: '1px solid var(--color-border)' }}>
-                <Volume2 size={24} style={{ color: 'var(--color-accent)' }} />
-                <div style={{ flex: 1, height: '4px', backgroundColor: 'var(--color-border)', borderRadius: '2px', position: 'relative' }}>
-                  <div style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: '40%', backgroundColor: 'var(--color-accent)', borderRadius: '2px' }} />
-                </div>
-                <button className="btn-premium" style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}>
-                  Listen
-                </button>
-              </div>
-            )}
+            {memoryOfTheDay.type === 'Voice Note' ? (
+              <View style={styles.audioContainer}>
+                <Volume2 size={24} color={colors.accent} />
+                <View style={styles.audioProgress}>
+                  <View style={styles.audioProgressBar} />
+                </View>
+                <TouchableOpacity style={styles.audioPlayBtn} onPress={() => setActiveTab('vault')}>
+                  <Text style={styles.audioPlayBtnText}>Listen</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
 
-            {memoryOfTheDay.type === 'Written Story' && (
-              <div style={{ padding: '20px', borderRadius: '12px', backgroundColor: 'var(--color-paper-3)', border: '1px solid var(--color-border)', borderLeft: '4px solid var(--color-accent)' }}>
-                <Quote size={24} style={{ color: 'var(--color-accent-tint)', marginBottom: '8px' }} />
-                <p style={{ fontFamily: 'var(--font-display)', fontStyle: 'italic', fontSize: 'var(--text-base)', lineHeight: 1.6 }}>
-                  "{memoryOfTheDay.content}"
-                </p>
-              </div>
-            )}
+            {memoryOfTheDay.type === 'Written Story' ? (
+              <View style={styles.storyContainer}>
+                <Quote size={24} color={colors.accent} style={styles.quoteIcon} />
+                <Text style={styles.storyText}>"{memoryOfTheDay.content}"</Text>
+              </View>
+            ) : null}
 
-            <div>
-              <h4 style={{ fontSize: 'var(--text-lg)', fontWeight: 600, fontFamily: 'var(--font-display)' }}>{memoryOfTheDay.title}</h4>
-            </div>
-
-          </div>
+            <Text style={styles.dayMemoryTitle}>{memoryOfTheDay.title}</Text>
+          </View>
         ) : (
-          <div className="card-tactile" style={{ textAlign: 'center', padding: '40px' }}>
-            <p style={{ color: 'var(--color-ink-muted)', marginBottom: '16px' }}>Your memory vault is currently empty.</p>
-            <button className="btn-premium" onClick={() => setActiveTab('vault')}>
-              Add Your First Memory
-            </button>
-          </div>
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>Your memory vault is currently empty.</Text>
+            <TouchableOpacity style={styles.addMemoryBtn} onPress={() => setActiveTab('vault')}>
+              <Text style={styles.addMemoryBtnText}>Add Your First Memory</Text>
+            </TouchableOpacity>
+          </View>
         )}
-      </div>
-
-    </div>
+      </View>
+    </ScrollView>
   );
 }

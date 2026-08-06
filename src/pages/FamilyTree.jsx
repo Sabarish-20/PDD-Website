@@ -1,8 +1,11 @@
 import React, { useState, useEffect } from 'react';
+import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Share, Linking, ActivityIndicator, Alert, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { Users, Plus, Share2, MessageCircle, Trash2, Heart } from 'lucide-react';
+import { Users, Share2, MessageCircle, Trash2, Heart } from 'lucide-react-native';
+import { useTheme } from '../theme/theme';
 
 export default function FamilyTree({ token, user, collaborators, setCollaborators }) {
+  const { colors, typography, spacing } = useTheme();
   const [newName, setNewName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [inviteUrl] = useState('https://griefbridge.app/invite');
@@ -12,7 +15,6 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
 
     if (!user) return;
 
-    // Subscribe to real-time additions/deletions/updates on collaborators table
     const channel = supabase
       .channel('collaborators-realtime')
       .on(
@@ -54,8 +56,7 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
     }
   };
 
-  const handleAddCollaborator = async (e) => {
-    e.preventDefault();
+  const handleAddCollaborator = async () => {
     const name = newName.trim();
     if (!name) return;
 
@@ -101,8 +102,7 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
     }
   };
 
-  const handleDelete = async (id) => {
-    if (!confirm("Are you sure you want to remove this family member?")) return;
+  const deleteCollabAction = async (id) => {
     try {
       const { error } = await supabase
         .from('collaborators')
@@ -116,109 +116,288 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
     }
   };
 
+  const handleDelete = (id) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm("Are you sure you want to remove this family member?")) {
+        deleteCollabAction(id);
+      }
+    } else {
+      Alert.alert(
+        "Remove Member",
+        "Are you sure you want to remove this family member?",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Remove", style: "destructive", onPress: () => deleteCollabAction(id) }
+        ]
+      );
+    }
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: `Join my GriefBridge family vault to share memories: ${inviteUrl}`,
+      });
+    } catch (error) {
+      console.error("Share error:", error);
+    }
+  };
+
   const handleWhatsAppShare = () => {
     const text = `Join my GriefBridge family vault to share memories: ${inviteUrl}`;
     const url = `https://wa.me/?text=${encodeURIComponent(text)}`;
-    window.open(url, '_blank');
+    Linking.openURL(url).catch(() => {
+      alert("WhatsApp is not installed on this device.");
+    });
   };
 
-  const handleCopyLink = () => {
-    const text = `Join my GriefBridge family vault to share memories: ${inviteUrl}`;
-    navigator.clipboard.writeText(text);
-    alert("Invite link copied to clipboard!");
-  };
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.paper,
+    },
+    scrollContent: {
+      padding: spacing.s5,
+      paddingBottom: spacing.s16,
+    },
+    headerRow: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingBottom: spacing.s4,
+      marginBottom: spacing.s5,
+    },
+    title: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontSize: typography.xxl,
+      fontWeight: 'bold',
+      color: colors.ink,
+    },
+    subtitle: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: 2,
+    },
+    card: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s5,
+      marginBottom: spacing.s6,
+    },
+    cardTitle: {
+      fontSize: typography.base,
+      fontWeight: 'bold',
+      color: colors.ink,
+      marginBottom: spacing.s2,
+    },
+    cardDesc: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      lineHeight: 18,
+      marginBottom: spacing.s4,
+    },
+    row: {
+      flexDirection: 'row',
+      gap: spacing.s3,
+    },
+    shareButton: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.s2,
+      backgroundColor: colors.accent,
+      paddingVertical: spacing.s3,
+      borderRadius: 12,
+    },
+    shareButtonText: {
+      color: '#ffffff',
+      fontWeight: 'bold',
+      fontSize: typography.xs,
+    },
+    whatsappButton: {
+      flex: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: spacing.s2,
+      backgroundColor: '#25D366',
+      paddingVertical: spacing.s3,
+      borderRadius: 12,
+    },
+    sectionTitle: {
+      fontSize: typography.xl,
+      fontWeight: 'bold',
+      color: colors.ink,
+      marginBottom: spacing.s4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s2,
+    },
+    collabCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s4,
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+      marginBottom: spacing.s2,
+    },
+    collabName: {
+      fontSize: typography.sm,
+      fontWeight: 'bold',
+      color: colors.ink,
+    },
+    collabMeta: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: 2,
+    },
+    actionRow: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s3,
+    },
+    recordButton: {
+      backgroundColor: colors.paper3,
+      borderColor: colors.border,
+      borderWidth: 1,
+      paddingVertical: 6,
+      paddingHorizontal: 12,
+      borderRadius: 8,
+    },
+    recordButtonText: {
+      color: colors.ink,
+      fontSize: typography.xs,
+      fontWeight: '600',
+    },
+    emptyCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: 40,
+      alignItems: 'center',
+    },
+    emptyText: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+    },
+    input: {
+      flex: 1,
+      backgroundColor: colors.paper,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingVertical: Platform.OS === 'ios' ? spacing.s3 : spacing.s2,
+      paddingHorizontal: spacing.s4,
+      fontSize: typography.base,
+      color: colors.ink,
+    },
+    addBtn: {
+      backgroundColor: colors.accent,
+      paddingVertical: spacing.s3,
+      paddingHorizontal: spacing.s5,
+      borderRadius: 12,
+      justifyContent: 'center',
+    },
+    addBtnText: {
+      color: '#ffffff',
+      fontWeight: 'bold',
+      fontSize: typography.sm,
+    }
+  });
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
-      <div style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '16px' }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)' }}>Family Vault Collaborators</h1>
-        <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)' }}>Invite loved ones to contribute stories and photos to the vault</p>
-      </div>
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>Family Vault Collaborators</Text>
+        <Text style={styles.subtitle}>Invite loved ones to contribute stories and photos to the vault</Text>
+      </View>
 
       {/* Invite section */}
-      <div className="card-tactile" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600 }}>Invite Collaborators</h3>
-        <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', lineHeight: 1.4 }}>
+      <View style={styles.card}>
+        <Text style={styles.cardTitle}>Invite Collaborators</Text>
+        <Text style={styles.cardDesc}>
           Sharing memories is a collective journey. Invite siblings, cousins, or friends to contribute to this memorial space.
-        </p>
+        </Text>
         
-        <div style={{ display: 'flex', gap: '12px' }}>
-          <button className="btn-premium" style={{ flex: 1 }} onClick={handleCopyLink}>
-            <Share2 size={16} /> Copy Invite Link
-          </button>
+        <View style={styles.row}>
+          <TouchableOpacity style={styles.shareButton} onPress={handleShare}>
+            <Share2 size={16} color="#ffffff" />
+            <Text style={styles.shareButtonText}>Share Invite Link</Text>
+          </TouchableOpacity>
           
-          <button className="btn-premium btn-premium-secondary" style={{ flex: 1, backgroundColor: 'oklch(68% 0.16 140)', color: '#fff', borderColor: 'transparent' }} onClick={handleWhatsAppShare}>
-            <MessageCircle size={16} /> WhatsApp Invite
-          </button>
-        </div>
-      </div>
+          <TouchableOpacity style={styles.whatsappButton} onPress={handleWhatsAppShare}>
+            <MessageCircle size={16} color="#ffffff" />
+            <Text style={styles.shareButtonText}>WhatsApp Invite</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {/* Collaborators List */}
-      <div>
-        <h2 style={{ fontSize: 'var(--text-xl)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Users size={20} /> Family & Friends
-        </h2>
+      <View style={{ marginBottom: spacing.s6 }}>
+        <Text style={styles.sectionTitle}>
+          <Users size={20} color={colors.ink} /> Family & Friends
+        </Text>
         
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+        <View>
           {collaborators.length > 0 ? (
             collaborators.map(c => (
-              <div key={c.id} className="card-tactile" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px' }}>
-                <div>
-                  <h4 style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>{c.name}</h4>
-                  <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginTop: '2px' }}>
-                    {c.memories_added} memories added
-                  </p>
-                </div>
+              <View key={c.id} style={styles.collabCard}>
+                <View>
+                  <Text style={styles.collabName}>{c.name}</Text>
+                  <Text style={styles.collabMeta}>{c.memories_added} memories added</Text>
+                </View>
                 
-                <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                  <button 
-                    onClick={() => handleIncrement(c)} 
-                    className="btn-premium btn-premium-secondary" 
-                    style={{ padding: '6px 12px', fontSize: 'var(--text-xs)' }}
-                    title="Record memory added"
-                  >
-                    + Add Record
-                  </button>
+                <View style={styles.actionRow}>
+                  <TouchableOpacity style={styles.recordButton} onPress={() => handleIncrement(c)}>
+                    <Text style={styles.recordButtonText}>+ Add Record</Text>
+                  </TouchableOpacity>
                   
-                  <button 
-                    onClick={() => handleDelete(c.id)} 
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-ink-muted)' }}
-                    title="Remove member"
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                </div>
-              </div>
+                  <TouchableOpacity onPress={() => handleDelete(c.id)}>
+                    <Trash2 size={16} color={colors.inkMuted} />
+                  </TouchableOpacity>
+                </View>
+              </View>
             ))
           ) : (
-            <div className="card-tactile" style={{ textAlign: 'center', padding: '40px' }}>
-              <p style={{ color: 'var(--color-ink-muted)' }}>No collaborators added yet.</p>
-            </div>
+            <View style={styles.emptyCard}>
+              <Text style={styles.emptyText}>No collaborators added yet.</Text>
+            </View>
           )}
-        </div>
-      </div>
+        </View>
+      </View>
 
       {/* Add manually form */}
-      <div className="card-tactile" style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-        <h3 style={{ fontSize: 'var(--text-sm)', fontWeight: 600 }}>Add Collaborator Manually</h3>
-        <form onSubmit={handleAddCollaborator} style={{ display: 'flex', gap: '12px' }}>
-          <input 
-            type="text" 
-            className="input-premium" 
-            placeholder="Enter name (e.g. Aunt Mary)" 
+      <View style={[styles.card, { gap: spacing.s3 }]}>
+        <Text style={[styles.cardTitle, { fontSize: typography.sm }]}>Add Collaborator Manually</Text>
+        <View style={styles.row}>
+          <TextInput 
+            style={styles.input}
+            placeholder="Enter name (e.g. Aunt Mary)"
+            placeholderTextColor={colors.inkMuted}
             value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            disabled={isLoading}
-            required
+            onChangeText={setNewName}
+            editable={!isLoading}
           />
-          <button type="submit" className={`btn-premium ${isLoading ? 'is-loading' : ''}`} disabled={isLoading || !newName.trim()}>
-            Add Member
-          </button>
-        </form>
-      </div>
-
-    </div>
+          <TouchableOpacity 
+            style={[styles.addBtn, { opacity: (!newName.trim() || isLoading) ? 0.6 : 1 }]} 
+            onPress={handleAddCollaborator}
+            disabled={isLoading || !newName.trim()}
+          >
+            {isLoading ? (
+              <ActivityIndicator color="#ffffff" />
+            ) : (
+              <Text style={styles.addBtnText}>Add Member</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </View>
+    </ScrollView>
   );
 }

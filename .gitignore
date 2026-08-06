@@ -7,7 +7,9 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
-node_modules
+**/node_modules
+.gemini/
+.expo/
 dist
 dist-ssr
 *.local
@@ -30,6 +32,4 @@ dist-ssr
 # Testing & Reports
 playwright-report/
 test-results/
-appium-tests/
-e2e-tests/
 test-live-supabase-full.js

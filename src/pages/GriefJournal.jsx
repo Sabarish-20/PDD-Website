@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
+import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Platform } from 'react-native';
 import { supabase } from '../utils/supabaseClient';
-import { BookOpen, Smile, Calendar, Trash2, Heart, Award } from 'lucide-react';
+import { BookOpen, Calendar, Trash2, Heart, Award } from 'lucide-react-native';
+import { useTheme } from '../theme/theme';
 
 const MOODS = [
   { val: 0, face: "😢", label: "Very Sad" },
@@ -20,12 +22,12 @@ const PROMPTS = [
 ];
 
 export default function GriefJournal({ token, user, profile }) {
+  const { colors, typography, spacing } = useTheme();
   const [entries, setEntries] = useState([]);
   const [entryText, setEntryText] = useState('');
   const [mood, setMood] = useState(2);
   const [isLoading, setIsLoading] = useState(false);
 
-  // Select a deterministic daily prompt
   const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
   const todayPrompt = PROMPTS[dayOfYear % PROMPTS.length];
 
@@ -34,7 +36,6 @@ export default function GriefJournal({ token, user, profile }) {
 
     if (!user) return;
 
-    // Subscribe to real-time additions/deletions on the journal_entries table
     const channel = supabase
       .channel('journal-realtime')
       .on(
@@ -76,8 +77,7 @@ export default function GriefJournal({ token, user, profile }) {
     }
   };
 
-  const handleSaveEntry = async (e) => {
-    e.preventDefault();
+  const handleSaveEntry = async () => {
     const trimmed = entryText.trim();
     if (!trimmed) return;
 
@@ -113,8 +113,7 @@ export default function GriefJournal({ token, user, profile }) {
     }
   };
 
-  const handleDeleteEntry = async (id) => {
-    if (!confirm("Are you sure you want to delete this entry?")) return;
+  const deleteEntryAction = async (id) => {
     try {
       const { error } = await supabase
         .from('journal_entries')
@@ -127,7 +126,23 @@ export default function GriefJournal({ token, user, profile }) {
     }
   };
 
-  // Build weekly calendar dots
+  const handleDeleteEntry = (id) => {
+    if (Platform.OS === 'web') {
+      if (window.confirm("Are you sure you want to delete this entry?")) {
+        deleteEntryAction(id);
+      }
+    } else {
+      Alert.alert(
+        "Delete Entry",
+        "Are you sure you want to delete this entry?",
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Delete", style: "destructive", onPress: () => deleteEntryAction(id) }
+        ]
+      );
+    }
+  };
+
   const getWeeklyCalendar = () => {
     const days = [];
     const today = new Date();
@@ -146,155 +161,328 @@ export default function GriefJournal({ token, user, profile }) {
   };
 
   const getMoodColor = (m) => {
-    if (m === null) return 'var(--color-paper-3)';
+    if (m === null) return colors.paper3;
     switch (m) {
-      case 0: return 'oklch(50% 0.14 260)'; // Blue-indigo
-      case 1: return 'oklch(60% 0.12 220)'; // Soft blue
-      case 2: return 'oklch(60% 0.02 60)';  // Gray
-      case 3: return 'oklch(74% 0.15 65)';  // Orange
-      case 4: return 'oklch(68% 0.16 140)'; // Green
-      default: return 'var(--color-paper-3)';
+      case 0: return '#6C63FF'; 
+      case 1: return '#4D96FF'; 
+      case 2: return colors.inkMuted;  
+      case 3: return '#FFD93D';  
+      case 4: return colors.success; 
+      default: return colors.paper3;
     }
   };
 
+  const styles = StyleSheet.create({
+    container: {
+      flex: 1,
+      backgroundColor: colors.paper,
+    },
+    scrollContent: {
+      padding: spacing.s5,
+      paddingBottom: spacing.s16,
+    },
+    headerRow: {
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+      paddingBottom: spacing.s4,
+      marginBottom: spacing.s5,
+    },
+    title: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontSize: typography.xxl,
+      fontWeight: 'bold',
+      color: colors.ink,
+    },
+    subtitle: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: 2,
+    },
+    sectionTitle: {
+      fontSize: typography.sm,
+      fontWeight: '700',
+      color: colors.ink,
+      marginBottom: spacing.s3,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s2,
+    },
+    calendarStrip: {
+      flexDirection: 'row',
+      justifyContent: 'space-around',
+      backgroundColor: colors.paper2,
+      padding: spacing.s4,
+      borderRadius: 16,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginBottom: spacing.s6,
+    },
+    calendarDay: {
+      alignItems: 'center',
+      gap: spacing.s2,
+    },
+    calendarWeekday: {
+      fontSize: typography.xs,
+      color: colors.inkMuted,
+    },
+    calendarDot: {
+      width: 12,
+      height: 12,
+      borderRadius: 6,
+    },
+    card: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s5,
+      marginBottom: spacing.s6,
+    },
+    promptHeader: {
+      fontSize: typography.xs,
+      color: colors.inkMuted,
+      marginBottom: spacing.s1,
+    },
+    promptText: {
+      fontFamily: Platform.OS === 'ios' ? 'Georgia' : 'serif',
+      fontSize: typography.lg,
+      fontStyle: 'italic',
+      color: colors.accent,
+      marginBottom: spacing.s4,
+    },
+    formLabel: {
+      fontSize: typography.xs,
+      fontWeight: '600',
+      color: colors.inkMuted,
+      marginBottom: spacing.s2,
+    },
+    input: {
+      backgroundColor: colors.paper,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 12,
+      paddingVertical: Platform.OS === 'ios' ? spacing.s3 : spacing.s2,
+      paddingHorizontal: spacing.s4,
+      fontSize: typography.base,
+      color: colors.ink,
+      minHeight: 120,
+      textAlignVertical: 'top',
+      marginBottom: spacing.s4,
+    },
+    moodSelector: {
+      flexDirection: 'row',
+      gap: spacing.s2,
+      marginBottom: spacing.s5,
+    },
+    moodBtn: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingVertical: spacing.s2,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 12,
+      backgroundColor: colors.paper,
+    },
+    moodBtnActive: {
+      backgroundColor: colors.accentTint,
+      borderColor: colors.accent,
+    },
+    moodText: {
+      fontSize: typography.xl,
+    },
+    saveButton: {
+      backgroundColor: colors.accent,
+      paddingVertical: spacing.s3,
+      borderRadius: 12,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    saveButtonText: {
+      color: '#ffffff',
+      fontWeight: 'bold',
+      fontSize: typography.sm,
+    },
+    insightCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderLeftWidth: 4,
+      borderLeftColor: colors.success,
+      borderRadius: 12,
+      padding: spacing.s4,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s4,
+      marginBottom: spacing.s6,
+    },
+    insightInfo: {
+      flex: 1,
+    },
+    insightTitle: {
+      fontSize: typography.sm,
+      fontWeight: 'bold',
+      color: colors.ink,
+    },
+    insightDesc: {
+      color: colors.inkMuted,
+      fontSize: typography.xs,
+      marginTop: 4,
+      lineHeight: 16,
+    },
+    pastEntriesTitle: {
+      fontSize: typography.lg,
+      fontWeight: 'bold',
+      color: colors.ink,
+      marginBottom: spacing.s4,
+    },
+    entryCard: {
+      backgroundColor: colors.paper2,
+      borderColor: colors.border,
+      borderWidth: 1,
+      borderRadius: 16,
+      padding: spacing.s4,
+      marginBottom: spacing.s3,
+      gap: spacing.s2,
+    },
+    entryHeader: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      alignItems: 'center',
+    },
+    entryDate: {
+      fontSize: typography.xs,
+      fontWeight: '600',
+      color: colors.inkMuted,
+    },
+    entryActions: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: spacing.s3,
+    },
+    entryPrompt: {
+      color: colors.accent,
+      fontSize: typography.xs,
+      fontStyle: 'italic',
+    },
+    entryText: {
+      fontSize: typography.sm,
+      color: colors.ink,
+      lineHeight: 20,
+    }
+  });
+
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '24px' }}>
-      
+    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
-      <div style={{ borderBottom: '1px solid var(--color-border)', paddingBottom: '16px' }}>
-        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-3xl)' }}>Grief Journal</h1>
-        <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)' }}>Write reflections and capture your emotional waves</p>
-      </div>
+      <View style={styles.headerRow}>
+        <Text style={styles.title}>Grief Journal</Text>
+        <Text style={styles.subtitle}>Write reflections and capture your emotional waves</Text>
+      </View>
 
-      {/* Week Calendar Strip */}
-      <div>
-        <h3 style={{ fontSize: 'var(--text-sm)', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <Calendar size={16} /> This Week
-        </h3>
-        <div style={{ display: 'flex', justifyContent: 'space-around', backgroundColor: 'var(--color-paper-2)', padding: '16px', borderRadius: '16px', border: '1px solid var(--color-border)' }}>
+      {/* Week Calendar */}
+      <View>
+        <Text style={styles.sectionTitle}>
+          <Calendar size={16} color={colors.ink} /> This Week
+        </Text>
+        <View style={styles.calendarStrip}>
           {getWeeklyCalendar().map((day, idx) => (
-            <div key={idx} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '8px' }}>
-              <span style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)' }}>{day.weekday}</span>
-              <div style={{ width: '12px', height: '12px', borderRadius: '50%', backgroundColor: getMoodColor(day.mood) }} />
-            </div>
+            <View key={idx} style={styles.calendarDay}>
+              <Text style={styles.calendarWeekday}>{day.weekday}</Text>
+              <View style={[styles.calendarDot, { backgroundColor: getMoodColor(day.mood) }]} />
+            </View>
           ))}
-        </div>
-      </div>
+        </View>
+      </View>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '24px' }}>
-        
-        {/* Editor Form */}
-        <div className="card-tactile" style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          <div>
-            <h3 style={{ fontSize: 'var(--text-sm)', color: 'var(--color-ink-muted)', marginBottom: '4px' }}>Today's Prompt</h3>
-            <p style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-lg)', fontStyle: 'italic', color: 'var(--color-accent)' }}>
-              " {todayPrompt} "
-            </p>
-          </div>
+      {/* Editor Card */}
+      <View style={styles.card}>
+        <Text style={styles.promptHeader}>Today's Prompt</Text>
+        <Text style={styles.promptText}>"{todayPrompt}"</Text>
 
-          <form onSubmit={handleSaveEntry} style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>Your Entry</label>
-              <textarea 
-                id="journalEditor"
-                className="input-premium"
-                rows={5}
-                placeholder="Write down your thoughts and recollections..."
-                value={entryText}
-                onChange={(e) => setEntryText(e.target.value)}
-                required
+        <Text style={styles.formLabel}>Your Entry</Text>
+        <TextInput 
+          style={styles.input}
+          placeholder="Write down your thoughts and recollections..."
+          placeholderTextColor={colors.inkMuted}
+          value={entryText}
+          onChangeText={setEntryText}
+          multiline
+          numberOfLines={5}
+          editable={!isLoading}
+        />
+
+        <Text style={styles.formLabel}>How is your mood today?</Text>
+        <View style={styles.moodSelector}>
+          {MOODS.map(m => {
+            const active = mood === m.val;
+            return (
+              <TouchableOpacity 
+                key={m.val}
+                style={[styles.moodBtn, active && styles.moodBtnActive]}
+                onPress={() => setMood(m.val)}
                 disabled={isLoading}
-              />
-            </div>
+              >
+                <Text style={styles.moodText}>{m.face}</Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
 
-            {/* Mood selector */}
-            <div>
-              <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '8px' }}>How is your mood today?</label>
-              <div style={{ display: 'flex', gap: '12px' }}>
-                {MOODS.map(m => (
-                  <button 
-                    key={m.val}
-                    type="button"
-                    onClick={() => setMood(m.val)}
-                    className="btn-premium btn-premium-secondary"
-                    style={{ 
-                      flex: 1, 
-                      padding: '8px 0', 
-                      borderRadius: '12px', 
-                      fontSize: 'var(--text-xl)', 
-                      backgroundColor: mood === m.val ? 'var(--color-accent-tint)' : '', 
-                      borderColor: mood === m.val ? 'var(--color-accent)' : ''
-                    }}
-                    title={m.label}
-                  >
-                    {m.face}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <TouchableOpacity 
+          style={[styles.saveButton, { opacity: (!entryText.trim() || isLoading) ? 0.6 : 1 }]} 
+          onPress={handleSaveEntry}
+          disabled={!entryText.trim() || isLoading}
+        >
+          {isLoading ? (
+            <ActivityIndicator color="#ffffff" />
+          ) : (
+            <Text style={styles.saveButtonText}>Save Entry</Text>
+          )}
+        </TouchableOpacity>
+      </View>
 
-            <button 
-              id="journalSaveButton"
-              type="submit" 
-              className={`btn-premium ${isLoading ? 'is-loading' : ''}`}
-              disabled={!entryText.trim() || isLoading}
-            >
-              Save Entry
-            </button>
-          </form>
-        </div>
+      {/* Insight */}
+      {entries.length > 0 ? (
+        <View style={styles.insightCard}>
+          <Award size={32} color={colors.success} />
+          <View style={styles.insightInfo}>
+            <Text style={styles.insightTitle}>Weekly Reflection Insight</Text>
+            <Text style={styles.insightDesc}>
+              You have recorded {entries.length} reflections. Consistently capturing memories helps organize feelings and preserve relationships. Great job honoring {profile?.full_name || 'your loved one'}.
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
-        {/* Weekly Summary overview */}
-        {entries.length > 0 && (
-          <div className="card-tactile" style={{ borderLeft: '4px solid var(--color-success)', display: 'flex', gap: '16px', alignItems: 'center' }}>
-            <Award size={32} style={{ color: 'var(--color-success)', flexShrink: 0 }} />
-            <div>
-              <h3 style={{ fontSize: 'var(--text-base)', fontWeight: 600 }}>Weekly Reflection Insight</h3>
-              <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-sm)', marginTop: '4px', lineHeight: 1.4 }}>
-                You have recorded {entries.length} reflection entries. Consistently capturing memories helps organize feelings and preserve relationships. Great job honoring {profile?.full_name || 'your loved one'}.
-              </p>
-            </div>
-          </div>
-        )}
+      {/* Past reflections */}
+      {entries.length > 0 ? (
+        <View>
+          <Text style={styles.pastEntriesTitle}>Past Reflections</Text>
+          <View>
+            {entries.map(e => (
+              <View key={e.id} style={styles.entryCard}>
+                <View style={styles.entryHeader}>
+                  <Text style={styles.entryDate}>
+                    {new Date(e.date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}
+                  </Text>
+                  <View style={styles.entryActions}>
+                    <Text style={{ fontSize: typography.lg }}>
+                      {MOODS[e.mood]?.face}
+                    </Text>
+                    <TouchableOpacity onPress={() => handleDeleteEntry(e.id)}>
+                      <Trash2 size={14} color={colors.inkMuted} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+                <Text style={styles.entryPrompt}>Prompt: "{e.preview}"</Text>
+                <Text style={styles.entryText}>{e.text}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+      ) : null}
 
-        {/* Past entries list */}
-        {entries.length > 0 && (
-          <div>
-            <h2 style={{ fontSize: 'var(--text-xl)', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <BookOpen size={20} /> Past Reflections
-            </h2>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {entries.map(e => (
-                <div key={e.id} className="card-tactile" style={{ display: 'flex', flexDirection: 'column', gap: '8px', padding: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)' }}>
-                      {new Date(e.date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}
-                    </span>
-                    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                      <span style={{ fontSize: 'var(--text-lg)' }} title={MOODS[e.mood]?.label}>
-                        {MOODS[e.mood]?.face}
-                      </span>
-                      <button 
-                        onClick={() => handleDeleteEntry(e.id)} 
-                        style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--color-ink-muted)' }}
-                        title="Delete Entry"
-                      >
-                        <Trash2 size={14} />
-                      </button>
-                    </div>
-                  </div>
-                  <p style={{ color: 'var(--color-accent)', fontSize: 'var(--text-xs)', fontStyle: 'italic' }}>
-                    Prompt: "{e.preview}"
-                  </p>
-                  <p style={{ fontSize: 'var(--text-sm)', whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{e.text}</p>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-      </div>
-
-    </div>
+    </ScrollView>
   );
 }
