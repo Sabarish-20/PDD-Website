@@ -1,16 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../utils/supabaseClient';
-import { Heart, LogOut, Check, Bell, Shield, Sliders, Upload } from 'lucide-react';
+import { Heart, LogOut, Upload } from 'lucide-react';
 
 const RELATIONSHIPS = ["Parent", "Spouse", "Sibling", "Child", "Grandparent", "Friend", "Other"];
-const GENDERS = ["Female", "Male", "Other"];
 
 export default function Settings({ profile, onSignOut }) {
-  // Key config states
-  const [geminiKey, setGeminiKey] = useState('');
-  const [voiceKey, setVoiceKey] = useState('');
-  const [isSaved, setIsSaved] = useState(false);
-
   // Profile Edit states
   const [fullName, setFullName] = useState('');
   const [relationship, setRelationship] = useState('Parent');
@@ -20,50 +14,20 @@ export default function Settings({ profile, onSignOut }) {
   const [photoUrl, setPhotoUrl] = useState('');
   const [isUpdatingProfile, setIsUpdatingProfile] = useState(false);
 
-  // General setting states
-  const [milestoneAlerts, setMilestoneAlerts] = useState(true);
-  const [dailyPrompts, setDailyPrompts] = useState(true);
-  const [privateMode, setPrivateMode] = useState(true);
-
   // Feedback states
   const [feedback, setFeedback] = useState('');
   const [feedbackSuccess, setFeedbackSuccess] = useState(false);
 
   useEffect(() => {
-    loadSettings();
+    if (profile) {
+      setFullName(profile.full_name || '');
+      setRelationship(profile.relationship || 'Parent');
+      setGender(profile.gender || 'Female');
+      setDescription(profile.description || '');
+      setAlwaysSaid(profile.always_said || '');
+      setPhotoUrl(profile.profile_photo_url || '');
+    }
   }, [profile]);
-
-  const loadSettings = () => {
-    try {
-      const storedGemini = localStorage.getItem('gb_gemini_key') || '';
-      const storedVoice = localStorage.getItem('gb_voice_key') || '';
-
-      setGeminiKey(storedGemini);
-      setVoiceKey(storedVoice);
-
-      if (profile) {
-        setFullName(profile.full_name || '');
-        setRelationship(profile.relationship || 'Parent');
-        setGender(profile.gender || 'Female');
-        setDescription(profile.description || '');
-        setAlwaysSaid(profile.always_said || '');
-        setPhotoUrl(profile.profile_photo_url || '');
-      }
-    } catch (err) {
-      console.error("Error loading settings:", err);
-    }
-  };
-
-  const handleSaveKeys = () => {
-    try {
-      localStorage.setItem('gb_gemini_key', geminiKey.trim());
-      localStorage.setItem('gb_voice_key', voiceKey.trim());
-      setIsSaved(true);
-      setTimeout(() => setIsSaved(false), 2500);
-    } catch (err) {
-      console.error("Save settings error:", err);
-    }
-  };
 
   const handleUpdateProfile = async (e) => {
     if (e) e.preventDefault();
@@ -122,7 +86,7 @@ export default function Settings({ profile, onSignOut }) {
           Settings & Account
         </h1>
         <p style={{ color: 'var(--color-ink-muted)', fontSize: 'var(--text-xs)', marginTop: '4px', margin: 0 }}>
-          Manage your memory profile, API configurations, and app preferences.
+          Manage your memory profile and app preferences.
         </p>
       </div>
 
@@ -206,43 +170,6 @@ export default function Settings({ profile, onSignOut }) {
           </button>
         </form>
       )}
-
-      {/* API Key Configuration Card */}
-      <div className="card-tactile" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
-        <h3 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-xl)', fontWeight: 700, color: 'var(--color-ink)', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <Sliders size={20} style={{ color: 'var(--color-accent)' }} /> AI Key Configuration
-        </h3>
-
-        <div>
-          <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
-            Gemini API Key
-          </label>
-          <input
-            type="password"
-            className="input-premium"
-            placeholder="AIzaSy..."
-            value={geminiKey}
-            onChange={(e) => setGeminiKey(e.target.value)}
-          />
-        </div>
-
-        <div>
-          <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
-            Voice Clone API Key (Optional)
-          </label>
-          <input
-            type="password"
-            className="input-premium"
-            placeholder="sk-ws-..."
-            value={voiceKey}
-            onChange={(e) => setVoiceKey(e.target.value)}
-          />
-        </div>
-
-        <button type="button" className="btn-premium" onClick={handleSaveKeys} style={{ alignSelf: 'flex-start', padding: '10px 20px' }}>
-          {isSaved ? "Keys Saved!" : "Save Keys"}
-        </button>
-      </div>
 
       {/* Feedback Card */}
       <form onSubmit={handleSendFeedback} className="card-tactile" style={{ padding: '24px', display: 'flex', flexDirection: 'column', gap: '16px' }}>

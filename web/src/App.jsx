@@ -24,22 +24,8 @@ export default function App() {
   useEffect(() => {
     if (phase === 'splash') {
       const timer = setTimeout(() => {
-        // Check if there is an active session
-        supabase.auth.getSession()
-          .then(({ data: { session } = {} }) => {
-            if (session) {
-              setUser(session.user);
-              setToken(session.access_token);
-              fetchProfile(session.access_token, session.user.id);
-            } else {
-              setPhase('onboarding');
-            }
-          })
-          .catch((err) => {
-            console.error("Session check error:", err);
-            setPhase('onboarding');
-          });
-      }, 2000);
+        setPhase('auth');
+      }, 1500);
       return () => clearTimeout(timer);
     }
   }, [phase]);

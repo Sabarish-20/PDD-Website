@@ -507,59 +507,6 @@ export default function Settings({ profile, onSignOut }) {
         </View>
       ) : null}
 
-      {/* Developer API Keys */}
-      <View style={styles.card}>
-        <Text style={styles.cardTitle}>
-          <Sliders size={18} color={colors.accent} /> API Developer Settings
-        </Text>
-        
-        <View style={styles.formGroup}>
-          <Text style={styles.label}>Gemini API Key</Text>
-          <TextInput 
-            style={styles.input}
-            value={geminiKey}
-            onChangeText={setGeminiKey}
-            secureTextEntry
-            placeholder="AIzaSy..."
-            placeholderTextColor={colors.inkMuted}
-          />
-        </View>
-
-        <View style={styles.formGroup}>
-          <Text style={styles.label}>DashScope Voice Key</Text>
-          <TextInput 
-            style={styles.input}
-            value={voiceKey}
-            onChangeText={setVoiceKey}
-            secureTextEntry
-            placeholder="sk-ws-..."
-            placeholderTextColor={colors.inkMuted}
-          />
-        </View>
-
-        <View style={styles.formGroup}>
-          <Text style={styles.label}>DashScope Custom URL (Optional)</Text>
-          <TextInput 
-            style={styles.input}
-            value={voiceUrl}
-            onChangeText={setVoiceUrl}
-            placeholder="https://..."
-            placeholderTextColor={colors.inkMuted}
-          />
-        </View>
-
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <TouchableOpacity style={styles.actionBtn} onPress={handleSaveKeys}>
-            <Text style={styles.actionBtnText}>Save Keys</Text>
-          </TouchableOpacity>
-          {isSaved ? (
-            <Text style={{ color: colors.success, fontSize: typography.xs, fontWeight: 'bold' }}>
-              <Check size={14} color={colors.success} /> Saved Successfully
-            </Text>
-          ) : null}
-        </View>
-      </View>
-
       {/* Notifications */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>Notifications</Text>
