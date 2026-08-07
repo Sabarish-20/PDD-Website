@@ -10,7 +10,7 @@ const RELATIONSHIPS = ["Parent", "Spouse", "Sibling", "Child", "Grandparent", "F
 const LOVE_LANGUAGES = ["Words of Affirmation", "Quality Time", "Receiving Gifts", "Acts of Service", "Physical Touch"];
 const GENDERS = ["Female", "Male", "Other"];
 
-export default function Settings({ profile, onSignOut }) {
+export default function Settings({ profile, onSignOut, onSwitchProfile, onProfileUpdated }) {
   const { colors, typography, spacing, isDark } = useTheme();
 
   // Key config states
@@ -148,6 +148,9 @@ export default function Settings({ profile, onSignOut }) {
         .eq('id', profile.id);
 
       if (error) throw error;
+      if (onProfileUpdated) {
+        onProfileUpdated({ ...profile, ...updatedData });
+      }
       alert("Memorial profile updated successfully!");
     } catch (err) {
       console.error("Error updating profile:", err);
@@ -575,6 +578,14 @@ export default function Settings({ profile, onSignOut }) {
         <Text style={[styles.switchSub, { marginBottom: spacing.s4 }]}>
           Disconnect your session from this device. Your saved data is stored securely in Supabase.
         </Text>
+        <TouchableOpacity 
+          style={[styles.logoutBtn, { backgroundColor: colors.paper3, borderColor: colors.border, borderWidth: 1, marginBottom: spacing.s3 }]} 
+          onPress={onSwitchProfile}
+        >
+          <LogOut size={16} color={colors.ink} />
+          <Text style={[styles.actionBtnText, { color: colors.ink }]}>Switch Profile</Text>
+        </TouchableOpacity>
+
         <TouchableOpacity style={styles.logoutBtn} onPress={onSignOut}>
           <LogOut size={16} color="#ffffff" />
           <Text style={styles.actionBtnText}>Log Out</Text>

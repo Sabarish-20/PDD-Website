@@ -8,7 +8,7 @@ const TRAITS = ["Funny", "Serious", "Warm", "Wise", "Energetic", "Calm"];
 const LOVE_LANGUAGES = ["Words", "Hugs", "Acts", "Gifts"];
 const GENDERS = ["Male", "Female", "Other"];
 
-export default function CreateProfile({ token, user, onProfileCreated }) {
+export default function CreateProfile({ token, user, canCancel, onCancel, onProfileCreated }) {
   const [fullName, setFullName] = useState('');
   const [relationship, setRelationship] = useState('Parent');
   const [gender, setGender] = useState('Male');
@@ -191,6 +191,31 @@ export default function CreateProfile({ token, user, onProfileCreated }) {
             </div>
           </div>
 
+          {/* Gender */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Gender
+            </label>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {GENDERS.map(g => (
+                <button
+                  type="button"
+                  key={g}
+                  onClick={() => setGender(g)}
+                  className={`btn-premium-secondary ${gender === g ? 'is-active' : ''}`}
+                  style={{
+                    backgroundColor: gender === g ? 'var(--color-accent)' : 'var(--color-paper-2)',
+                    color: gender === g ? '#fff' : 'var(--color-ink)',
+                    padding: '6px 14px',
+                    fontSize: 'var(--text-xs)'
+                  }}
+                >
+                  {g}
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Personality Traits */}
           <div>
             <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
@@ -273,14 +298,16 @@ export default function CreateProfile({ token, user, onProfileCreated }) {
             </div>
           )}
 
-          <button
-            type="submit"
-            className="btn-premium"
-            style={{ width: '100%', marginTop: '12px', padding: '12px' }}
-            disabled={isLoading || !fullName.trim()}
-          >
-            {isLoading ? loadingText : "Save Profile & Enter Space"}
-          </button>
+          <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
+            {canCancel && (
+              <button type="button" className="btn-premium-secondary" onClick={onCancel} disabled={isLoading} style={{ flex: 1, padding: '12px', justifyContent: 'center' }}>
+                Cancel
+              </button>
+            )}
+            <button type="submit" className="btn-premium" disabled={isLoading || !fullName.trim()} style={{ flex: canCancel ? 1 : '1 1 auto', padding: '12px', justifyContent: 'center' }}>
+              {isLoading ? loadingText : "Save Profile & Enter Space"}
+            </button>
+          </div>
         </form>
       </div>
     </div>

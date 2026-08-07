@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Client for calling the Gemini API directly from the frontend
@@ -108,7 +109,18 @@ export async function generateAIResponse({
     stream: false
   };
 
-  const url = "http://localhost:11434/api/chat";
+  const getOllamaUrl = () => {
+    if (Platform.OS === 'web') return "http://localhost:11434/api/chat";
+    
+    // For Android emulators
+    if (Platform.OS === 'android') return "http://10.0.2.2:11434/api/chat";
+    
+    // For physical devices or iOS simulators on the same local network
+    // Using the user's machine IP from previous expo server logs
+    return "http://192.168.1.11:11434/api/chat";
+  };
+
+  const url = getOllamaUrl();
 
   try {
     const response = await fetch(url, {

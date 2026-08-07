@@ -11,6 +11,8 @@
     "backend": "npm --prefix backend run start",
     "android": "npm --prefix app run android",
     "ios": "npm --prefix app run ios",
+    "dev:all": "concurrently \"npm run start:web\" \"npm run start:app\"",
+    "dev:tunnel": "concurrently \"npm run start:web\" \"npm run tunnel:app\"",
     "start:web": "npm --prefix web run dev",
     "build:web": "npm --prefix web run build",
     "start:app": "npm --prefix app run start",
@@ -24,5 +26,8 @@
     "test:mobile": "npm --prefix e2e-tests run test:mobile",
     "test:load": "npm --prefix e2e-tests run test:load",
     "test:e2e": "node e2e-tests/run-tests.js"
+  },
+  "devDependencies": {
+    "concurrently": "^10.0.4"
   }
 }

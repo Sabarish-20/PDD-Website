@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, ActivityIndicator, Alert, Platform } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
 import { supabase } from '../utils/supabaseClient';
 import { BookOpen, Calendar, Trash2, Heart, Award } from 'lucide-react-native';
 import { useTheme } from '../theme/theme';
+import ScreenWrapper from '../components/ScreenWrapper';
 
 const MOODS = [
   { val: 0, face: "😢", label: "Very Sad" },
@@ -25,8 +27,10 @@ export default function GriefJournal({ token, user, profile }) {
   const { colors, typography, spacing } = useTheme();
   const [entries, setEntries] = useState([]);
   const [entryText, setEntryText] = useState('');
+  const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
   const [mood, setMood] = useState(2);
   const [isLoading, setIsLoading] = useState(false);
+  const [showDatePicker, setShowDatePicker] = useState(false);
 
   const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
   const todayPrompt = PROMPTS[dayOfYear % PROMPTS.length];
@@ -40,7 +44,7 @@ export default function GriefJournal({ token, user, profile }) {
       .channel('journal-realtime')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'journal_entries', filter: `user_id=eq.${user.id}` },
+        { event: '*', schema: 'public', table: 'journal_entries', filter: `profile_id=eq.${profile.id}` },
         (payload) => {
           if (payload.eventType === 'INSERT') {
             setEntries(prev => {
@@ -59,16 +63,16 @@ export default function GriefJournal({ token, user, profile }) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, profile]);
 
   const fetchJournalEntries = async () => {
-    if (!user) return;
+    if (!user || !profile) return;
     try {
       const { data, error } = await supabase
         .from('journal_entries')
         .select('*')
-        .eq('user_id', user.id)
-        .order('date', { ascending: false });
+        .eq('profile_id', profile.id)
+        .order('created_at', { ascending: false });
 
       if (error) throw error;
       if (data) setEntries(data);
@@ -78,19 +82,17 @@ export default function GriefJournal({ token, user, profile }) {
   };
 
   const handleSaveEntry = async () => {
-    const trimmed = entryText.trim();
-    if (!trimmed) return;
+    if (!entryText.trim() || !user || !profile) return;
 
     setIsLoading(true);
 
-    const now = new Date();
     const entryData = {
       user_id: user.id,
-      date: now.toISOString().split('T')[0],
+      profile_id: profile.id,
+      content: entryText.trim(),
       mood,
-      preview: todayPrompt,
-      text: trimmed,
-      timestamp: Date.now()
+      prompt: todayPrompt,
+      created_at: new Date(entryDate).toISOString(),
     };
 
     try {
@@ -143,6 +145,32 @@ export default function GriefJournal({ token, user, profile }) {
     }
   };
 
+  const onDateChange = (event, selectedDate) => {
+    setShowDatePicker(false);
+    if (selectedDate) {
+      setEntryDate(selectedDate.toISOString().split('T')[0]);
+    }
+  };
+
+  const getAnniversaries = () => {
+    const today = new Date();
+    const todayMonthDay = `${today.getMonth() + 1}-${today.getDate()}`;
+    const thisYear = today.getFullYear();
+    
+    return entries.filter(e => {
+      if (!e.created_at) return false;
+      // Handle UTC/local mismatch by simply splitting the string YYYY-MM-DD
+      const dateStr = new Date(e.created_at).toISOString().split('T')[0];
+      const [, month, day] = dateStr.split('-');
+      const entryMonthDay = `${parseInt(month)}-${parseInt(day)}`;
+      const entryYear = parseInt(dateStr.split('-')[0]);
+      
+      return entryMonthDay === todayMonthDay && entryYear < thisYear;
+    });
+  };
+
+  const anniversaries = getAnniversaries();
+
   const getWeeklyCalendar = () => {
     const days = [];
     const today = new Date();
@@ -150,7 +178,11 @@ export default function GriefJournal({ token, user, profile }) {
       const day = new Date();
       day.setDate(today.getDate() - i);
       const dateStr = day.toISOString().split('T')[0];
-      const entry = entries.find(e => e.date === dateStr);
+      const entry = entries.find(e => {
+        if (!e.created_at) return false;
+        const entryDateStr = new Date(e.created_at).toISOString().split('T')[0];
+        return entryDateStr === dateStr;
+      });
       days.push({
         weekday: day.toLocaleDateString(undefined, { weekday: 'narrow' }),
         date: dateStr,
@@ -373,7 +405,7 @@ export default function GriefJournal({ token, user, profile }) {
   });
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScreenWrapper scrollable={true} style={styles.container} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
       <View style={styles.headerRow}>
         <Text style={styles.title}>Grief Journal</Text>
@@ -412,6 +444,29 @@ export default function GriefJournal({ token, user, profile }) {
           editable={!isLoading}
         />
 
+        <Text style={styles.formLabel}>Date of Entry</Text>
+        <TouchableOpacity onPress={() => setShowDatePicker(true)} disabled={isLoading}>
+          <View pointerEvents="none">
+            <TextInput 
+              style={[styles.input, { minHeight: 40, marginBottom: 20 }]}
+              placeholder="YYYY-MM-DD"
+              placeholderTextColor={colors.inkMuted}
+              value={entryDate}
+              editable={false}
+            />
+          </View>
+        </TouchableOpacity>
+
+        {showDatePicker && (
+          <DateTimePicker
+            value={new Date(entryDate)}
+            mode="date"
+            display="default"
+            onChange={onDateChange}
+            maximumDate={new Date()}
+          />
+        )}
+
         <Text style={styles.formLabel}>How is your mood today?</Text>
         <View style={styles.moodSelector}>
           {MOODS.map(m => {
@@ -442,6 +497,35 @@ export default function GriefJournal({ token, user, profile }) {
         </TouchableOpacity>
       </View>
 
+      {/* On This Day / Anniversaries */}
+      {anniversaries.length > 0 ? (
+        <View style={{ marginBottom: spacing.s6 }}>
+          <Text style={styles.pastEntriesTitle}>On This Day</Text>
+          {anniversaries.map(e => {
+            const entryYear = parseInt(new Date(e.created_at).toISOString().split('-')[0]);
+            const thisYear = new Date().getFullYear();
+            const yearsAgo = thisYear - entryYear;
+            
+            return (
+              <View key={`anniv-${e.id}`} style={[styles.entryCard, { borderColor: colors.accent, borderWidth: 2 }]}>
+                <View style={styles.entryHeader}>
+                  <Text style={[styles.entryDate, { color: colors.accent }]}>
+                    {yearsAgo} year{yearsAgo > 1 ? 's' : ''} ago today
+                  </Text>
+                  <View style={styles.entryActions}>
+                    <Text style={{ fontSize: typography.lg }}>
+                      {MOODS[e.mood]?.face}
+                    </Text>
+                  </View>
+                </View>
+                <Text style={styles.entryPrompt}>Prompt: "{e.prompt}"</Text>
+                <Text style={styles.entryText}>{e.content}</Text>
+              </View>
+            );
+          })}
+        </View>
+      ) : null}
+
       {/* Insight */}
       {entries.length > 0 ? (
         <View style={styles.insightCard}>
@@ -464,7 +548,7 @@ export default function GriefJournal({ token, user, profile }) {
               <View key={e.id} style={styles.entryCard}>
                 <View style={styles.entryHeader}>
                   <Text style={styles.entryDate}>
-                    {new Date(e.date).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}
+                    {new Date(e.created_at).toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'short', day: 'numeric' })}
                   </Text>
                   <View style={styles.entryActions}>
                     <Text style={{ fontSize: typography.lg }}>
@@ -475,14 +559,14 @@ export default function GriefJournal({ token, user, profile }) {
                     </TouchableOpacity>
                   </View>
                 </View>
-                <Text style={styles.entryPrompt}>Prompt: "{e.preview}"</Text>
-                <Text style={styles.entryText}>{e.text}</Text>
+                <Text style={styles.entryPrompt}>Prompt: "{e.prompt}"</Text>
+                <Text style={styles.entryText}>{e.content}</Text>
               </View>
             ))}
           </View>
         </View>
       ) : null}
 
-    </ScrollView>
+    </ScreenWrapper>
   );
 }

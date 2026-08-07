@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, TouchableOpacity, ScrollView, Image, ActivityIn
 import { supabase } from '../utils/supabaseClient';
 import { Heart, MessageSquare, PhoneCall, BookOpen, Library, Star, Quote, Play, Film, Volume2 } from 'lucide-react-native';
 import { useTheme } from '../theme/theme';
+import ScreenWrapper from '../components/ScreenWrapper';
 
 export default function Dashboard({ profile, memories, setMemories, setActiveTab }) {
   const { colors, typography, spacing } = useTheme();
@@ -333,7 +334,7 @@ export default function Dashboard({ profile, memories, setMemories, setActiveTab
   });
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScreenWrapper scrollable={true} style={styles.container} contentContainerStyle={styles.scrollContent}>
       {/* Welcome Header */}
       <View style={styles.headerRow}>
         <Text style={styles.welcomeTitle}>
@@ -483,6 +484,6 @@ export default function Dashboard({ profile, memories, setMemories, setActiveTab
           </View>
         )}
       </View>
-    </ScrollView>
+    </ScreenWrapper>
   );
 }

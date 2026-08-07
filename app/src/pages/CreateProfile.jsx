@@ -12,7 +12,7 @@ const TRAITS = ["Funny", "Serious", "Warm", "Wise", "Energetic", "Calm"];
 const LOVE_LANGUAGES = ["Words", "Hugs", "Acts", "Gifts"];
 const GENDERS = ["Male", "Female", "Other"];
 
-export default function CreateProfile({ token, user, onProfileCreated }) {
+export default function CreateProfile({ token, user, canCancel, onCancel, onProfileCreated }) {
   const { colors, typography, spacing } = useTheme();
   
   const [fullName, setFullName] = useState('');
@@ -570,20 +570,31 @@ export default function CreateProfile({ token, user, onProfileCreated }) {
         ) : null}
 
         <View style={styles.divider}>
-          <TouchableOpacity 
-            style={[styles.submitButton, { opacity: (!fullName || isLoading) ? 0.6 : 1 }]}
-            onPress={handleSaveProfile}
-            disabled={!fullName || isLoading}
-          >
-            {isLoading ? (
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <ActivityIndicator color="#ffffff" />
-                <Text style={styles.submitButtonText}>{loadingText}</Text>
-              </View>
-            ) : (
-              <Text style={styles.submitButtonText}>Create Profile & Continue</Text>
+          <View style={{ flexDirection: 'row', gap: spacing.s3 }}>
+            {canCancel && (
+              <TouchableOpacity 
+                style={[styles.submitButton, { flex: 1, backgroundColor: colors.paper3, borderWidth: 1, borderColor: colors.border }]}
+                onPress={onCancel}
+                disabled={isLoading}
+              >
+                <Text style={[styles.submitButtonText, { color: colors.ink }]}>Cancel</Text>
+              </TouchableOpacity>
             )}
-          </TouchableOpacity>
+            <TouchableOpacity 
+              style={[styles.submitButton, { flex: canCancel ? 1 : undefined, width: canCancel ? undefined : '100%', opacity: (!fullName || isLoading) ? 0.6 : 1 }]}
+              onPress={handleSaveProfile}
+              disabled={!fullName || isLoading}
+            >
+              {isLoading ? (
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <ActivityIndicator color="#ffffff" />
+                  <Text style={styles.submitButtonText}>{loadingText}</Text>
+                </View>
+              ) : (
+                <Text style={styles.submitButtonText}>Create Profile & Continue</Text>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
       </View>

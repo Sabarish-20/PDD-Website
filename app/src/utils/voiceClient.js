@@ -157,7 +157,7 @@ async function waitForVoiceReady(voiceId, apiKey, customURL) {
  * Clones a voice using DashScope customization API.
  */
 export async function cloneVoice(name, audioBase64OrUri, fileName) {
-  const apiKey = await AsyncStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
+  const apiKey = await AsyncStorage.getItem('gb_voice_key') || '';
   const customURL = await AsyncStorage.getItem('gb_voice_url') || '';
 
   if (!audioBase64OrUri) {
@@ -223,7 +223,7 @@ export async function cloneVoice(name, audioBase64OrUri, fileName) {
  * Falls back to local Speech Synthesis if API calls fail or keys are missing.
  */
 export async function playSpeech(text, voiceId, gender, onStart, onEnd, onError) {
-  const apiKey = await AsyncStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
+  const apiKey = await AsyncStorage.getItem('gb_voice_key') || '';
   const customURL = await AsyncStorage.getItem('gb_voice_url') || '';
 
   // Cancel any active speech
@@ -250,7 +250,7 @@ export async function playSpeech(text, voiceId, gender, onStart, onEnd, onError)
 
     let activeVoiceId = voiceId;
     if (!activeVoiceId || activeVoiceId.startsWith('gb-voice-')) {
-      activeVoiceId = gender === 'Male' ? DEFAULT_QWEN_MALE_VOICE : DEFAULT_QWEN_FEMALE_VOICE;
+      activeVoiceId = gender?.toLowerCase() === 'male' ? DEFAULT_QWEN_MALE_VOICE : DEFAULT_QWEN_FEMALE_VOICE;
     }
 
     const payload = {
@@ -351,7 +351,7 @@ export function playFallbackSpeech(text, gender, onStart, onEnd, onError) {
   } else if (Speech) {
     onStart?.();
     Speech.speak(text, {
-      pitch: gender === 'Male' ? 0.90 : 1.05,
+      pitch: gender?.toLowerCase() === 'male' ? 0.90 : 1.05,
       rate: 0.95,
       onDone: () => onEnd?.(),
       onError: (e) => {
@@ -373,7 +373,7 @@ export function playBrowserSpeech(text, gender, onStart, onEnd, onError) {
   window.speechSynthesis.cancel();
   
   const utterance = new SpeechSynthesisUtterance(text);
-  const isMale = gender === 'Male';
+  const isMale = gender?.toLowerCase() === 'male';
   const voices = window.speechSynthesis.getVoices();
 
   const targetVoice = voices.find(v => {

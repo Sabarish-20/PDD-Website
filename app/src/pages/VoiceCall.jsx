@@ -4,6 +4,7 @@ import { generateAIResponse } from '../utils/geminiClient';
 import { playSpeech } from '../utils/voiceClient';
 import { PhoneOff, Mic, Send, User, Sparkles } from 'lucide-react-native';
 import { useTheme } from '../theme/theme';
+import ScreenWrapper from '../components/ScreenWrapper';
 
 export default function VoiceCall({ profile, memories, setActiveTab }) {
   const { colors, typography, spacing } = useTheme();
@@ -273,7 +274,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
       textAlign: 'center',
     },
     warningBox: {
-      backgroundColor: 'rgba(255,0,0,0.15)',
+      backgroundColor: 'rgba(255,255,255,0.05)',
       paddingVertical: 10,
       paddingHorizontal: 16,
       borderRadius: 8,
@@ -282,7 +283,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
     },
     warningText: {
       fontSize: typography.xs,
-      color: '#ffb3b3',
+      color: 'rgba(255,255,255,0.6)',
       textAlign: 'center',
     },
     inputBox: {
@@ -326,7 +327,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
   });
 
   return (
-    <View style={styles.container}>
+    <ScreenWrapper scrollable={false} style={styles.container} contentContainerStyle={{ padding: 0 }}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.name}>{profile?.full_name || 'Loved One'}</Text>
@@ -367,9 +368,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
       {!isSupported ? (
         <View style={{ width: '100%', alignItems: 'center' }}>
           <View style={styles.warningBox}>
-            <Text style={styles.warningText}>
-              Voice Recognition is unavailable. You can type what you want to say below and hear their response.
-            </Text>
+            <Text style={styles.warningText}>Microphone input is a Web-only feature. Please use the text box below to chat!</Text>
           </View>
           <View style={styles.inputBox}>
             <TextInput 
@@ -405,6 +404,6 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
           </TouchableOpacity>
         ) : null}
       </View>
-    </View>
+    </ScreenWrapper>
   );
 }

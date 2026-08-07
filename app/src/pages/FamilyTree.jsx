@@ -3,6 +3,7 @@ import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Share,
 import { supabase } from '../utils/supabaseClient';
 import { Users, Share2, MessageCircle, Trash2, Heart } from 'lucide-react-native';
 import { useTheme } from '../theme/theme';
+import ScreenWrapper from '../components/ScreenWrapper';
 
 export default function FamilyTree({ token, user, collaborators, setCollaborators }) {
   const { colors, typography, spacing } = useTheme();
@@ -312,7 +313,7 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
   });
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.scrollContent}>
+    <ScreenWrapper scrollable={true} style={styles.container} contentContainerStyle={styles.scrollContent}>
       {/* Header */}
       <View style={styles.headerRow}>
         <Text style={styles.title}>Family Vault Collaborators</Text>
@@ -398,6 +399,6 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
           </TouchableOpacity>
         </View>
       </View>
-    </ScrollView>
+    </ScreenWrapper>
   );
 }

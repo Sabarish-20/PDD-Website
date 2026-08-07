@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { StyleSheet, View, Text, TouchableOpacity, Image, StatusBar, SafeAreaView, Dimensions, Platform } from 'react-native';
-import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StyleSheet, View, Text, TouchableOpacity, Image, StatusBar, Dimensions, Platform, Keyboard } from 'react-native';
+import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { supabase } from './src/utils/supabaseClient';
 import Auth from './src/pages/Auth';
 import CreateProfile from './src/pages/CreateProfile';
@@ -11,6 +11,7 @@ import PersonalityChat from './src/pages/PersonalityChat';
 import VoiceCall from './src/pages/VoiceCall';
 import FamilyTree from './src/pages/FamilyTree';
 import Settings from './src/pages/Settings';
+import SelectProfile from './src/pages/SelectProfile';
 import { Heart, MessageSquare, PhoneCall, BookOpen, Library, Users, Settings as SettingsIcon } from 'lucide-react-native';
 import { useTheme } from './src/theme/theme';
 
@@ -25,20 +26,32 @@ export default function Root() {
 function App() {
   const { colors, typography, spacing } = useTheme();
   
-  const [phase, setPhase] = useState('splash'); // 'splash' | 'onboarding' | 'auth' | 'createMemoryProfile' | 'home'
+  const [phase, setPhase] = useState('splash'); // 'splash' | 'onboarding' | 'auth' | 'selectProfile' | 'createMemoryProfile' | 'home'
   const [activeTab, setActiveTab] = useState('home'); // 'home' | 'chat' | 'voice' | 'journal' | 'vault' | 'family' | 'settings'
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
+  const [profiles, setProfiles] = useState([]);
   const [profile, setProfile] = useState(null);
   const [memories, setMemories] = useState([]);
   const [collaborators, setCollaborators] = useState([]);
   const [screenWidth, setScreenWidth] = useState(Dimensions.get('window').width);
 
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+  const insets = useSafeAreaInsets();
+
   useEffect(() => {
     const subscription = Dimensions.addEventListener('change', ({ window }) => {
       setScreenWidth(window.width);
     });
-    return () => subscription.remove();
+
+    const keyboardDidShowListener = Keyboard.addListener('keyboardDidShow', () => setKeyboardVisible(true));
+    const keyboardDidHideListener = Keyboard.addListener('keyboardDidHide', () => setKeyboardVisible(false));
+
+    return () => {
+      subscription.remove();
+      keyboardDidShowListener.remove();
+      keyboardDidHideListener.remove();
+    };
   }, []);
 
   // Auth session changes listener
@@ -77,19 +90,19 @@ function App() {
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
+        .eq('user_id', userId);
 
       if (error) throw error;
 
-      if (data) {
-        setProfile(data);
-        setPhase('home');
+      if (data && data.length > 0) {
+        setProfiles(data);
+        setPhase('selectProfile');
       } else {
+        setProfiles([]);
         setPhase('createMemoryProfile');
       }
     } catch (err) {
-      console.error("Error fetching profile:", err);
+      console.error("Error fetching profiles:", err);
       setPhase('createMemoryProfile');
     }
   };
@@ -112,17 +125,17 @@ function App() {
       case 'home':
         return <Dashboard profile={profile} memories={memories} setMemories={setMemories} setActiveTab={setActiveTab} />;
       case 'chat':
-        return <PersonalityChat profile={profile} memories={memories} />;
+        return <PersonalityChat profile={profile} memories={memories} setActiveTab={setActiveTab} />;
       case 'voice':
         return <VoiceCall profile={profile} memories={memories} setActiveTab={setActiveTab} />;
       case 'journal':
         return <GriefJournal token={token} user={user} profile={profile} />;
       case 'vault':
-        return <MemoryVault token={token} user={user} memories={memories} setMemories={setMemories} />;
+        return <MemoryVault token={token} user={user} profile={profile} memories={memories} setMemories={setMemories} />;
       case 'family':
         return <FamilyTree token={token} user={user} collaborators={collaborators} setCollaborators={setCollaborators} />;
       case 'settings':
-        return <Settings profile={profile} onSignOut={handleSignOut} />;
+        return <Settings profile={profile} onSignOut={handleSignOut} onSwitchProfile={() => setPhase('selectProfile')} onProfileUpdated={setProfile} />;
       default:
         return <Dashboard profile={profile} memories={memories} setMemories={setMemories} setActiveTab={setActiveTab} />;
     }
@@ -169,15 +182,35 @@ function App() {
     }} />;
   }
 
+  if (phase === 'selectProfile') {
+    return (
+      <SelectProfile 
+        profiles={profiles} 
+        onSelectProfile={(prof) => {
+          setProfile(prof);
+          setPhase('home');
+        }}
+        onAddNewProfile={() => setPhase('createMemoryProfile')}
+      />
+    );
+  }
+
   if (phase === 'createMemoryProfile') {
-    return <CreateProfile token={token} user={user} onProfileCreated={(prof) => {
-      setProfile(prof);
-      setPhase('home');
-    }} />;
+    return <CreateProfile 
+      token={token} 
+      user={user} 
+      canCancel={profiles.length > 0}
+      onCancel={() => setPhase('selectProfile')}
+      onProfileCreated={(prof) => {
+        setProfiles(prev => [...prev, prof]);
+        setProfile(prof);
+        setPhase('home');
+      }} 
+    />;
   }
 
   return (
-    <SafeAreaView style={[styles.mainSafeArea, { backgroundColor: colors.paper }]}>
+    <View style={[styles.mainSafeArea, { backgroundColor: colors.paper, paddingTop: insets.top, paddingBottom: isWebOrTablet ? insets.bottom : 0 }]}>
       <StatusBar barStyle={Platform.OS === 'ios' ? 'dark-content' : 'default'} />
       
       {/* Top Header / Navigation Bar (Shown on Web/Tablet always, or as logo header on Mobile) */}
@@ -222,19 +255,15 @@ function App() {
         ) : null}
 
         {/* Profile indicator */}
-        {profile ? (
+        {user ? (
           <TouchableOpacity style={[styles.profileIndicator, { borderColor: colors.border, backgroundColor: colors.paper3 }]} onPress={() => setActiveTab('settings')}>
             <View style={[styles.avatarSmall, { borderColor: colors.accent }]}>
-              {profile.profile_photo_url ? (
-                <Image source={{ uri: profile.profile_photo_url }} style={styles.avatarSmallImage} />
-              ) : (
-                <Text style={[styles.avatarSmallText, { color: colors.accent }]}>
-                  {profile.full_name?.charAt(0)}
-                </Text>
-              )}
+              <Text style={[styles.avatarSmallText, { color: colors.accent, textTransform: 'uppercase' }]}>
+                {user.email?.charAt(0)}
+              </Text>
             </View>
             {isWebOrTablet ? (
-              <Text style={[styles.profileName, { color: colors.ink }]}>{profile.full_name}</Text>
+              <Text style={[styles.profileName, { color: colors.ink }]}>{user.email?.split('@')[0]}</Text>
             ) : null}
           </TouchableOpacity>
         ) : (
@@ -248,8 +277,8 @@ function App() {
       </View>
 
       {/* Mobile Bottom Navigation Bar (Hidden on Web/Tablet) */}
-      {!isWebOrTablet ? (
-        <View style={[styles.bottomNav, { backgroundColor: colors.paper2, borderTopColor: colors.border }]}>
+      {(!isWebOrTablet && !keyboardVisible) ? (
+        <View style={[styles.bottomNav, { backgroundColor: colors.paper2, borderTopColor: colors.border, paddingBottom: insets.bottom || 12, height: 60 + (insets.bottom || 12) }]}>
           <TouchableOpacity style={styles.bottomNavButton} onPress={() => setActiveTab('home')}>
             <Heart size={20} color={activeTab === 'home' ? colors.accent : colors.inkMuted} fill={activeTab === 'home' ? colors.accent : 'none'} />
             <Text style={[styles.bottomNavText, activeTab === 'home' && { color: colors.accent }]}>Home</Text>
@@ -272,7 +301,7 @@ function App() {
           </TouchableOpacity>
         </View>
       ) : null}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -419,7 +448,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     justifyContent: 'space-around',
     alignItems: 'center',
-    paddingBottom: Platform.OS === 'ios' ? 12 : 0,
+    paddingTop: 8,
   },
   bottomNavButton: {
     alignItems: 'center',

@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { supabase } from '../utils/supabaseClient';
-import { Heart, LogOut, Upload } from 'lucide-react';
+import { Heart, LogOut, Upload, Users } from 'lucide-react';
 
 const RELATIONSHIPS = ["Parent", "Spouse", "Sibling", "Child", "Grandparent", "Friend", "Other"];
 const GENDERS = ["Female", "Male", "Other"];
 
-export default function Settings({ profile, onSignOut }) {
+export default function Settings({ profile, onSignOut, onSwitchProfile, onProfileUpdated }) {
   // Profile Edit states
   const [fullName, setFullName] = useState('');
   const [relationship, setRelationship] = useState('Parent');
@@ -52,6 +52,9 @@ export default function Settings({ profile, onSignOut }) {
         .eq('id', profile.id);
 
       if (error) throw error;
+      if (onProfileUpdated) {
+        onProfileUpdated({ ...profile, ...updates });
+      }
       alert("Profile updated successfully!");
     } catch (err) {
       console.error("Profile update error:", err);
@@ -219,6 +222,22 @@ export default function Settings({ profile, onSignOut }) {
           Submit Feedback
         </button>
       </form>
+
+      {/* Switch Profile Card */}
+      <div className="card-tactile" style={{ padding: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div>
+          <h4 style={{ fontFamily: 'var(--font-display)', fontSize: 'var(--text-base)', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
+            Switch Profile
+          </h4>
+          <p style={{ fontSize: 'var(--text-xs)', color: 'var(--color-ink-muted)', marginTop: '2px', margin: 0 }}>
+            Change who you are interacting with, or add a new person.
+          </p>
+        </div>
+        <button className="btn-premium-secondary" onClick={onSwitchProfile} style={{ color: 'var(--color-accent)', borderColor: 'var(--color-accent)' }}>
+          <Users size={16} />
+          <span>Switch</span>
+        </button>
+      </div>
 
       {/* Sign Out Card */}
       <div className="card-tactile" style={{ padding: '24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

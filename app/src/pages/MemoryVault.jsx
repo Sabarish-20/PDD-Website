@@ -3,13 +3,14 @@ import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Image,
 import { supabase } from '../utils/supabaseClient';
 import { Plus, ImageIcon, Video, Volume2, BookOpen, Heart, X, Upload } from 'lucide-react-native';
 import { useTheme } from '../theme/theme';
+import ScreenWrapper from '../components/ScreenWrapper';
 import * as ImagePicker from 'expo-image-picker';
 import * as DocumentPicker from 'expo-document-picker';
 
 const EMOTIONS = ["Happy", "Funny", "Proud", "Bittersweet", "Peaceful"];
 const TYPES = ["Photo", "Voice Note", "Video", "Written Story"];
 
-export default function MemoryVault({ token, user, memories, setMemories }) {
+export default function MemoryVault({ token, user, profile, memories, setMemories }) {
   const { colors, typography, spacing } = useTheme();
   
   const [filterType, setFilterType] = useState('All');
@@ -43,7 +44,7 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
       .channel('memories-realtime')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'memories', filter: `user_id=eq.${user.id}` },
+        { event: '*', schema: 'public', table: 'memories', filter: `profile_id=eq.${profile.id}` },
         (payload) => {
           if (payload.eventType === 'INSERT') {
             setMemories(prev => {
@@ -62,15 +63,15 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, profile]);
 
   const fetchMemories = async () => {
-    if (!user) return;
+    if (!user || !profile) return;
     try {
       const { data, error } = await supabase
         .from('memories')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('profile_id', profile.id)
         .order('memory_date', { ascending: false });
 
       if (error) throw error;
@@ -118,8 +119,8 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
   };
 
   const handleAddMemory = async () => {
-    if (!title.trim() || !memoryDate) {
-      alert("Please fill in the title and date.");
+    if (!title.trim() || !memoryDate || !user || !profile) {
+      alert("Please provide a title and date");
       return;
     }
 
@@ -473,8 +474,7 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
   });
 
   return (
-    <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scrollContent}>
+    <ScreenWrapper scrollable={true}>
         {/* Header */}
         <View style={styles.headerRow}>
           <View>
@@ -568,7 +568,7 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
             <Text style={styles.emptyText}>No memories match the selected filters.</Text>
           </View>
         )}
-      </ScrollView>
+
 
       {/* Add Memory Modal */}
       <Modal visible={showAddModal} transparent animationType="fade" onRequestClose={() => setShowAddModal(false)}>
@@ -680,6 +680,6 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
           </View>
         </View>
       </Modal>
-    </View>
+    </ScreenWrapper>
   );
 }

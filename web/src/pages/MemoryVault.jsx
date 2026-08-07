@@ -5,7 +5,7 @@ import { Plus, Image as ImageIcon, Video, Volume2, BookOpen, Heart, X, Upload, T
 const EMOTIONS = ["Happy", "Funny", "Proud", "Bittersweet", "Peaceful"];
 const TYPES = ["Photo", "Voice Note", "Video", "Written Story"];
 
-export default function MemoryVault({ token, user, memories, setMemories }) {
+export default function MemoryVault({ token, user, profile, memories, setMemories }) {
   const [filterType, setFilterType] = useState('All');
   const [filterEmotion, setFilterEmotion] = useState('All');
   const [showAddModal, setShowAddModal] = useState(false);
@@ -29,7 +29,7 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
       .channel('memories-realtime')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'memories', filter: `user_id=eq.${user.id}` },
+        { event: '*', schema: 'public', table: 'memories', filter: `profile_id=eq.${profile.id}` },
         (payload) => {
           if (payload.eventType === 'INSERT') {
             setMemories(prev => {
@@ -48,15 +48,15 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, profile]);
 
   const fetchMemories = async () => {
-    if (!user) return;
+    if (!user || !profile) return;
     try {
       const { data, error } = await supabase
         .from('memories')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('profile_id', profile.id)
         .order('memory_date', { ascending: false });
 
       if (error) throw error;
@@ -80,12 +80,13 @@ export default function MemoryVault({ token, user, memories, setMemories }) {
 
   const handleAddMemory = async (e) => {
     if (e) e.preventDefault();
-    if (!title.trim() || !user) return;
+    if (!title.trim() || !user || !profile) return;
 
     setIsLoading(true);
     try {
       const newMemory = {
         user_id: user.id,
+        profile_id: profile.id,
         title: title.trim(),
         type,
         emotion,

@@ -23,6 +23,7 @@ export default function GriefJournal({ token, user, profile }) {
   const [entries, setEntries] = useState([]);
   const [entryText, setEntryText] = useState('');
   const [mood, setMood] = useState(2);
+  const [entryDate, setEntryDate] = useState(new Date().toISOString().split('T')[0]);
   const [isLoading, setIsLoading] = useState(false);
 
   const dayOfYear = Math.floor((new Date() - new Date(new Date().getFullYear(), 0, 0)) / 86400000);
@@ -37,7 +38,7 @@ export default function GriefJournal({ token, user, profile }) {
       .channel('journal-realtime')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'journal_entries', filter: `user_id=eq.${user.id}` },
+        { event: '*', schema: 'public', table: 'journal_entries', filter: `profile_id=eq.${profile.id}` },
         (payload) => {
           if (payload.eventType === 'INSERT') {
             setEntries(prev => {
@@ -56,15 +57,15 @@ export default function GriefJournal({ token, user, profile }) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [user]);
+  }, [user, profile]);
 
   const fetchJournalEntries = async () => {
-    if (!user) return;
+    if (!user || !profile) return;
     try {
       const { data, error } = await supabase
         .from('journal_entries')
         .select('*')
-        .eq('user_id', user.id)
+        .eq('profile_id', profile.id)
         .order('created_at', { ascending: false });
 
       if (error) throw error;
@@ -76,15 +77,17 @@ export default function GriefJournal({ token, user, profile }) {
 
   const handleSaveEntry = async (e) => {
     if (e) e.preventDefault();
-    if (!entryText.trim() || !user) return;
+    if (!entryText.trim() || !user || !profile) return;
 
     setIsLoading(true);
     try {
       const newEntry = {
         user_id: user.id,
+        profile_id: profile.id,
         content: entryText.trim(),
         mood,
         prompt: todayPrompt,
+        created_at: new Date(entryDate).toISOString(),
       };
 
       const { data, error } = await supabase
@@ -152,6 +155,21 @@ export default function GriefJournal({ token, user, profile }) {
           disabled={isLoading}
           style={{ resize: 'vertical' }}
         />
+
+        {/* Date Selector */}
+        <div>
+          <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '8px' }}>
+            Date of Entry
+          </label>
+          <input
+            type="date"
+            className="input-premium"
+            value={entryDate}
+            onChange={(e) => setEntryDate(e.target.value)}
+            disabled={isLoading}
+            style={{ padding: '8px 12px', fontSize: 'var(--text-sm)' }}
+          />
+        </div>
 
         {/* Mood Selector */}
         <div>

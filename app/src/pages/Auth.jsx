@@ -50,7 +50,7 @@ export default function Auth({ onAuthSuccess }) {
         }
       }
     } catch (error) {
-      console.error("Auth error:", error);
+      console.warn("Auth warning:", error.message);
       setErrorMessage(error.message || "An authentication error occurred.");
       setIsLoading(false);
     }

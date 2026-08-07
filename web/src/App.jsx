@@ -9,13 +9,15 @@ import PersonalityChat from './pages/PersonalityChat';
 import VoiceCall from './pages/VoiceCall';
 import FamilyTree from './pages/FamilyTree';
 import Settings from './pages/Settings';
+import SelectProfile from './pages/SelectProfile';
 import { Heart, MessageSquare, PhoneCall, BookOpen, Library, Users, Settings as SettingsIcon } from 'lucide-react';
 
 export default function App() {
-  const [phase, setPhase] = useState('splash'); // 'splash' | 'onboarding' | 'auth' | 'createMemoryProfile' | 'home'
+  const [phase, setPhase] = useState('splash'); // 'splash' | 'onboarding' | 'auth' | 'selectProfile' | 'createMemoryProfile' | 'home'
   const [activeTab, setActiveTab] = useState('home'); // 'home' | 'chat' | 'voice' | 'journal' | 'vault' | 'family' | 'settings'
   const [user, setUser] = useState(null);
   const [token, setToken] = useState(null);
+  const [profiles, setProfiles] = useState([]);
   const [profile, setProfile] = useState(null);
   const [memories, setMemories] = useState([]);
   const [collaborators, setCollaborators] = useState([]);
@@ -56,19 +58,19 @@ export default function App() {
       const { data, error } = await supabase
         .from('profiles')
         .select('*')
-        .eq('user_id', userId)
-        .maybeSingle();
+        .eq('user_id', userId);
 
       if (error) throw error;
 
-      if (data) {
-        setProfile(data);
-        setPhase('home');
+      if (data && data.length > 0) {
+        setProfiles(data);
+        setPhase('selectProfile');
       } else {
+        setProfiles([]);
         setPhase('createMemoryProfile');
       }
     } catch (err) {
-      console.error("Error fetching profile:", err);
+      console.error("Error fetching profiles:", err);
       // Fallback phase
       setPhase('createMemoryProfile');
     }
@@ -126,11 +128,31 @@ export default function App() {
     }} />;
   }
 
+  if (phase === 'selectProfile') {
+    return (
+      <SelectProfile 
+        profiles={profiles} 
+        onSelectProfile={(prof) => {
+          setProfile(prof);
+          setPhase('home');
+        }}
+        onAddNewProfile={() => setPhase('createMemoryProfile')}
+      />
+    );
+  }
+
   if (phase === 'createMemoryProfile') {
-    return <CreateProfile token={token} user={user} onProfileCreated={(prof) => {
-      setProfile(prof);
-      setPhase('home');
-    }} />;
+    return <CreateProfile 
+      token={token} 
+      user={user} 
+      canCancel={profiles.length > 0}
+      onCancel={() => setPhase('selectProfile')}
+      onProfileCreated={(prof) => {
+        setProfiles(prev => [...prev, prof]);
+        setProfile(prof);
+        setPhase('home');
+      }} 
+    />;
   }
 
   // Render Dashboard Tab Layout
@@ -145,11 +167,11 @@ export default function App() {
       case 'journal':
         return <GriefJournal token={token} user={user} profile={profile} />;
       case 'vault':
-        return <MemoryVault token={token} user={user} memories={memories} setMemories={setMemories} />;
+        return <MemoryVault token={token} user={user} profile={profile} memories={memories} setMemories={setMemories} />;
       case 'family':
         return <FamilyTree token={token} user={user} collaborators={collaborators} setCollaborators={setCollaborators} />;
       case 'settings':
-        return <Settings profile={profile} onSignOut={handleSignOut} />;
+        return <Settings profile={profile} onSignOut={handleSignOut} onSwitchProfile={() => setPhase('selectProfile')} onProfileUpdated={setProfile} />;
       default:
         return <Dashboard profile={profile} memories={memories} setMemories={setMemories} setActiveTab={setActiveTab} />;
     }
@@ -197,7 +219,7 @@ export default function App() {
           </button>
         </nav>
 
-        {profile ? (
+        {user ? (
           <div 
             onClick={() => setActiveTab('settings')}
             style={{ 
@@ -213,13 +235,13 @@ export default function App() {
             }}
           >
             <div style={{ width: '24px', height: '24px', borderRadius: '50%', overflow: 'hidden', border: '1px solid var(--color-accent)', display: 'flex', justifyContent: 'center', alignItems: 'center', backgroundColor: 'var(--color-paper-3)' }}>
-              {profile.profile_photo_url ? (
-                <img src={profile.profile_photo_url} alt={profile.full_name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-              ) : (
-                <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-accent)' }}>{profile.full_name?.charAt(0)}</span>
-              )}
+              <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-accent)', textTransform: 'uppercase' }}>
+                {user.email?.charAt(0)}
+              </span>
             </div>
-            <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink)' }}>{profile.full_name}</span>
+            <span style={{ fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink)' }}>
+              {user.email?.split('@')[0]}
+            </span>
           </div>
         ) : (
           <div style={{ width: '80px' }} />

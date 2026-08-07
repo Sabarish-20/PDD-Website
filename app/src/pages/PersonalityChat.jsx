@@ -2,9 +2,10 @@ import React, { useState, useEffect, useRef } from 'react';
 import { StyleSheet, View, Text, TextInput, TouchableOpacity, ScrollView, Image, ActivityIndicator, KeyboardAvoidingView, Platform } from 'react-native';
 import { generateAIResponse } from '../utils/geminiClient';
 import { supabase } from '../utils/supabaseClient';
-import { Send, Volume2, VolumeX, Sparkles, Paperclip, X, User } from 'lucide-react-native';
+import { Send, Volume2, VolumeX, Sparkles, Paperclip, X, User, ChevronLeft } from 'lucide-react-native';
 import { playSpeech } from '../utils/voiceClient';
 import { useTheme } from '../theme/theme';
+import ScreenWrapper from '../components/ScreenWrapper';
 import * as ImagePicker from 'expo-image-picker';
 
 const STARTERS = [
@@ -14,7 +15,7 @@ const STARTERS = [
   "I miss you. Can we talk?"
 ];
 
-export default function PersonalityChat({ profile, memories }) {
+export default function PersonalityChat({ profile, memories, setActiveTab }) {
   const { colors, typography, spacing } = useTheme();
   
   const [messages, setMessages] = useState([]);
@@ -399,13 +400,21 @@ export default function PersonalityChat({ profile, memories }) {
   });
 
   return (
-    <KeyboardAvoidingView 
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined} 
+    <ScreenWrapper 
+      scrollable={false}
       style={styles.container}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 88 : 0}
+      contentContainerStyle={{ padding: 0 }}
     >
       {/* Header */}
       <View style={styles.header}>
+        {setActiveTab ? (
+          <TouchableOpacity 
+            onPress={() => setActiveTab('home')}
+            style={{ padding: spacing.s2, marginRight: spacing.s2 }}
+          >
+            <ChevronLeft size={24} color={colors.ink} />
+          </TouchableOpacity>
+        ) : null}
         <View style={styles.avatar}>
           {profile?.profile_photo_url ? (
             <Image source={{ uri: profile.profile_photo_url }} style={styles.avatarImage} />
@@ -526,6 +535,6 @@ export default function PersonalityChat({ profile, memories }) {
           <Send size={16} color="#ffffff" />
         </TouchableOpacity>
       </View>
-    </KeyboardAvoidingView>
+    </ScreenWrapper>
   );
 }
