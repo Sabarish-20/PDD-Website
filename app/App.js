@@ -41,18 +41,10 @@ function App() {
     return () => subscription.remove();
   }, []);
 
-  // Handle splash transition
-  useEffect(() => {
-    if (phase === 'splash') {
-      const timer = setTimeout(() => {
-        setPhase('auth');
-      }, 1500);
-      return () => clearTimeout(timer);
-    }
-  }, [phase]);
-
   // Auth session changes listener
   useEffect(() => {
+    let splashTimer;
+
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       if (session) {
         setUser(session.user);
@@ -62,10 +54,22 @@ function App() {
         setUser(null);
         setToken(null);
         setProfile(null);
-        setPhase(prev => (prev === 'splash' || prev === 'onboarding') ? prev : 'auth');
+        setPhase(prev => {
+          if (prev === 'splash') {
+            splashTimer = setTimeout(() => {
+              setPhase('auth');
+            }, 1500);
+            return 'splash';
+          }
+          return (prev === 'onboarding') ? prev : 'auth';
+        });
       }
     });
-    return () => subscription.unsubscribe();
+
+    return () => {
+      subscription.unsubscribe();
+      if (splashTimer) clearTimeout(splashTimer);
+    };
   }, []);
 
   const fetchProfile = async (accessToken, userId) => {

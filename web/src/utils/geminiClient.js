@@ -1,4 +1,3 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
 
 // Client for calling the Gemini API directly from the frontend
 // Mirroring the exact prompts and structures in the iOS code.
@@ -63,61 +62,52 @@ export async function generateAIResponse({
   mediaBase64 = null,
   mediaMimeType = null
 }) {
-  let storedKey = null;
-  try {
-    storedKey = await AsyncStorage.getItem("gb_gemini_key");
-  } catch (err) {
-    console.warn("Error reading gemini key from AsyncStorage:", err);
-  }
-  const finalKey = apiKey || storedKey || process.env.EXPO_PUBLIC_GEMINI_API_KEY || defaultGeminiKey;
   const systemPrompt = buildSystemPrompt(profile, memories);
 
-  // Format history for Gemini
-  // Gemini expects: { role: 'user' | 'model', parts: [{ text: '...' }] }
-  const contents = [];
+  // Format history for Ollama
+  // Ollama expects: { role: 'user' | 'assistant' | 'system', content: '...' }
+  const messages = [];
+  
+  messages.push({
+    role: "system",
+    content: systemPrompt
+  });
 
   for (const msg of history) {
-    const parts = [];
-    if (msg.mediaBase64 && msg.mediaMimeType) {
-      parts.push({
-        inlineData: {
-          mimeType: msg.mediaMimeType,
-          data: msg.mediaBase64
-        }
-      });
+    const role = msg.role === "user" ? "user" : "assistant";
+    
+    const messageObj = {
+      role,
+      content: msg.text || ""
+    };
+    
+    // Add image support if provided (Ollama expects base64 images in 'images' array)
+    if (msg.mediaBase64) {
+      messageObj.images = [msg.mediaBase64];
     }
-    parts.push({ text: msg.text || "" });
-    contents.push({
-      role: msg.role === "user" ? "user" : "model",
-      parts
-    });
+    
+    messages.push(messageObj);
   }
 
   // Append latest user message
-  const latestParts = [];
-  if (mediaBase64 && mediaMimeType) {
-    latestParts.push({
-      inlineData: {
-        mimeType: mediaMimeType,
-        data: mediaBase64
-      }
-    });
-  }
-  latestParts.push({ text: userInput });
-  contents.push({
+  const latestMessage = {
     role: "user",
-    parts: latestParts
-  });
+    content: userInput
+  };
+  
+  if (mediaBase64) {
+    latestMessage.images = [mediaBase64];
+  }
+  
+  messages.push(latestMessage);
 
   const payload = {
-    contents,
-    systemInstruction: {
-      parts: [{ text: systemPrompt }]
-    }
+    model: "llama3", // Defaulting to llama3, can be changed based on local setup
+    messages: messages,
+    stream: false
   };
 
-  const modelName = "gemini-2.5-flash";
-  const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${finalKey}`;
+  const url = "http://localhost:11434/api/chat";
 
   try {
     const response = await fetch(url, {
@@ -130,18 +120,18 @@ export async function generateAIResponse({
 
     if (!response.ok) {
       const errorText = await response.text();
-      throw new Error(`Gemini API Error (${response.status}): ${errorText}`);
+      throw new Error(`Ollama API Error (${response.status}): ${errorText}`);
     }
 
     const data = await response.json();
-    const candidateText = data.candidates?.[0]?.content?.parts?.[0]?.text;
+    const candidateText = data.message?.content;
     if (!candidateText) {
-      throw new Error("No text returned from Gemini API.");
+      throw new Error("No text returned from Ollama API.");
     }
     return candidateText;
   } catch (err) {
-    console.error("Gemini API call failed:", err);
-    // Graceful fallback response in case the user has no internet or API keys are invalid
+    console.error("Ollama API call failed:", err);
+    // Graceful fallback response in case Ollama is not running
     return getFallbackResponse(profile, userInput, memories);
   }
 }

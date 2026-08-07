@@ -56,17 +56,17 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
     setReplyText('Reflecting...');
 
     try {
-      const aiReply = await generateAIResponse(
+      const aiReply = await generateAIResponse({
         profile,
-        memories || [],
-        [],
+        memories: memories || [],
+        history: [],
         userInput
-      );
+      });
 
       setReplyText(aiReply);
       setStatus('speaking');
 
-      await playSpeech(aiReply, profile?.voice_id);
+      await playSpeech(aiReply, profile?.voice_id, profile?.gender);
     } catch (err) {
       console.error("Voice AI Error:", err);
       setReplyText("I'm here with you in spirit. Tell me what's on your mind.");

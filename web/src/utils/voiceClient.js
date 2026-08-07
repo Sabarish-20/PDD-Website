@@ -1,17 +1,4 @@
-import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
 import { supabase } from './supabaseClient';
-
-// Lazy load native dependencies to avoid bundling issues on web
-let Audio, Speech;
-if (Platform.OS !== 'web') {
-  try {
-    Audio = require('expo-av').Audio;
-    Speech = require('expo-speech');
-  } catch (e) {
-    console.warn("Failed to load native audio/speech dependencies", e);
-  }
-}
 
 const DEFAULT_QWEN_MALE_VOICE = "longwan";
 const DEFAULT_QWEN_FEMALE_VOICE = "longanyang";
@@ -37,19 +24,10 @@ async function getPublicAudioUrl(audioBase64OrUri, fileName) {
 
   let uploadBody;
 
-  if (Platform.OS === 'web') {
-    const cleanBase64 = audioBase64OrUri.includes('base64,') 
-      ? audioBase64OrUri.split('base64,')[1] 
-      : audioBase64OrUri;
-    uploadBody = base64ToBlob(cleanBase64, contentType);
-  } else {
-    // Native mobile: audioBase64OrUri is a local file URI
-    uploadBody = {
-      uri: audioBase64OrUri,
-      name: uniqueName,
-      type: contentType
-    };
-  }
+  const cleanBase64 = audioBase64OrUri.includes('base64,') 
+    ? audioBase64OrUri.split('base64,')[1] 
+    : audioBase64OrUri;
+  uploadBody = base64ToBlob(cleanBase64, contentType);
 
   // Try Supabase Storage first
   try {
@@ -70,8 +48,7 @@ async function getPublicAudioUrl(audioBase64OrUri, fileName) {
     console.warn("Supabase storage upload failed, attempting fallback to temporary public upload:", err);
   }
 
-  // Fallback to tmpfiles.org (only works easily with Blob/File on web)
-  if (Platform.OS === 'web') {
+  // Fallback to tmpfiles.org
     const formData = new FormData();
     formData.append('file', uploadBody, uniqueName);
 
@@ -88,9 +65,8 @@ async function getPublicAudioUrl(audioBase64OrUri, fileName) {
           return previewUrl.replace('tmpfiles.org/', 'tmpfiles.org/dl/');
         }
       }
-    } catch (e) {
-      console.warn("Temp upload failed:", e);
-    }
+  } catch (e) {
+    console.warn("Temp upload failed:", e);
   }
 
   throw new Error('Failed to upload audio to a public URL.');
@@ -157,8 +133,8 @@ async function waitForVoiceReady(voiceId, apiKey, customURL) {
  * Clones a voice using DashScope customization API.
  */
 export async function cloneVoice(name, audioBase64OrUri, fileName) {
-  const apiKey = await AsyncStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
-  const customURL = await AsyncStorage.getItem('gb_voice_url') || '';
+  const apiKey = localStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
+  const customURL = localStorage.getItem('gb_voice_url') || '';
 
   if (!audioBase64OrUri) {
     return `gb-voice-${Math.random().toString(36).substr(2, 9)}`;
@@ -223,16 +199,12 @@ export async function cloneVoice(name, audioBase64OrUri, fileName) {
  * Falls back to local Speech Synthesis if API calls fail or keys are missing.
  */
 export async function playSpeech(text, voiceId, gender, onStart, onEnd, onError) {
-  const apiKey = await AsyncStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
-  const customURL = await AsyncStorage.getItem('gb_voice_url') || '';
+  const apiKey = localStorage.getItem('gb_voice_key') || 'sk-ws-H.DMMIEPM.ybUa.MEQCIEWJbtr-geg5DfFzATU2abrAqKUOdVuABVV1Fsunw0KhAiB8-s6bUTvCsR9Smmho-hxlLpD3gA0FDSOnyKhr_ql-7A';
+  const customURL = localStorage.getItem('gb_voice_url') || '';
 
   // Cancel any active speech
-  if (Platform.OS === 'web') {
-    if (typeof window !== 'undefined' && window.speechSynthesis) {
-      window.speechSynthesis.cancel();
-    }
-  } else if (Speech) {
-    Speech.stop();
+  if (typeof window !== 'undefined' && window.speechSynthesis) {
+    window.speechSynthesis.cancel();
   }
 
   if (!apiKey) {
@@ -292,49 +264,30 @@ export async function playSpeech(text, voiceId, gender, onStart, onEnd, onError)
         throw new Error(`Failed to extract audio URL from JSON: ${JSON.stringify(data)}`);
       }
     } else {
-      if (Platform.OS === 'web') {
-        const audioBlob = await response.blob();
-        audioSrc = URL.createObjectURL(audioBlob);
-      } else {
-        throw new Error("Binary audio streams are not supported directly on native platforms without disk caching. Falling back to native TTS.");
+      const audioBlob = await response.blob();
+      audioSrc = URL.createObjectURL(audioBlob);
+    }
+
+    const audio = new Audio(audioSrc);
+    
+    audio.onended = () => {
+      if (!contentType.includes('application/json')) {
+        URL.revokeObjectURL(audioSrc);
       }
-    }
+      onEnd?.();
+    };
+    
+    audio.onerror = (e) => {
+      console.error("Audio playback error, falling back to browser synthesis:", e);
+      if (!contentType.includes('application/json')) {
+        URL.revokeObjectURL(audioSrc);
+      }
+      onError?.(e);
+      playFallbackSpeech(text, gender, null, onEnd, onError);
+    };
 
-    if (Platform.OS === 'web') {
-      const audio = new Audio(audioSrc);
-      
-      audio.onended = () => {
-        if (!contentType.includes('application/json')) {
-          URL.revokeObjectURL(audioSrc);
-        }
-        onEnd?.();
-      };
-      
-      audio.onerror = (e) => {
-        console.error("Audio playback error, falling back to browser synthesis:", e);
-        if (!contentType.includes('application/json')) {
-          URL.revokeObjectURL(audioSrc);
-        }
-        onError?.(e);
-        playFallbackSpeech(text, gender, null, onEnd, onError);
-      };
-
-      await audio.play();
-      return audio;
-    } else if (Audio) {
-      // Play remote audio url on native mobile using expo-av
-      const { sound } = await Audio.Sound.createAsync(
-        { uri: audioSrc },
-        { shouldPlay: true }
-      );
-      sound.setOnPlaybackStatusUpdate((status) => {
-        if (status.didJustFinish) {
-          onEnd?.();
-          sound.unloadAsync();
-        }
-      });
-      return sound;
-    }
+    await audio.play();
+    return audio;
   } catch (err) {
     console.error("TTS call failed, falling back to browser synthesis:", err);
     playFallbackSpeech(text, gender, onStart, onEnd, onError);
@@ -346,23 +299,7 @@ export async function playSpeech(text, voiceId, gender, onStart, onEnd, onError)
  * Fallback speech synthesis with gender voice mapping.
  */
 export function playFallbackSpeech(text, gender, onStart, onEnd, onError) {
-  if (Platform.OS === 'web') {
-    playBrowserSpeech(text, gender, onStart, onEnd, onError);
-  } else if (Speech) {
-    onStart?.();
-    Speech.speak(text, {
-      pitch: gender === 'Male' ? 0.90 : 1.05,
-      rate: 0.95,
-      onDone: () => onEnd?.(),
-      onError: (e) => {
-        console.error("Native speech synthesis error:", e);
-        onError?.(e);
-      }
-    });
-  } else {
-    // If not supported at all, invoke onEnd immediately
-    onEnd?.();
-  }
+  playBrowserSpeech(text, gender, onStart, onEnd, onError);
 }
 
 /**

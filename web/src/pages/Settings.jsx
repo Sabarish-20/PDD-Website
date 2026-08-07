@@ -3,6 +3,7 @@ import { supabase } from '../utils/supabaseClient';
 import { Heart, LogOut, Upload } from 'lucide-react';
 
 const RELATIONSHIPS = ["Parent", "Spouse", "Sibling", "Child", "Grandparent", "Friend", "Other"];
+const GENDERS = ["Female", "Male", "Other"];
 
 export default function Settings({ profile, onSignOut }) {
   // Profile Edit states
@@ -147,6 +148,31 @@ export default function Settings({ profile, onSignOut }) {
                   }}
                 >
                   {rel}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Gender */}
+          <div>
+            <label style={{ display: 'block', fontSize: 'var(--text-xs)', fontWeight: 600, color: 'var(--color-ink-muted)', marginBottom: '6px' }}>
+              Gender
+            </label>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              {GENDERS.map(g => (
+                <button
+                  type="button"
+                  key={g}
+                  onClick={() => setGender(g)}
+                  className={`btn-premium-secondary ${gender === g ? 'is-active' : ''}`}
+                  style={{
+                    backgroundColor: gender === g ? 'var(--color-accent)' : 'var(--color-paper-3)',
+                    color: gender === g ? '#fff' : 'var(--color-ink)',
+                    padding: '6px 12px',
+                    fontSize: 'var(--text-xs)'
+                  }}
+                >
+                  {g}
                 </button>
               ))}
             </div>

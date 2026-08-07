@@ -48,14 +48,14 @@ export default function PersonalityChat({ profile, memories }) {
         text: m.text,
       }));
 
-      const aiReplyText = await generateAIResponse(
+      const aiReplyText = await generateAIResponse({
         profile,
-        memories || [],
-        chatHistoryForAPI,
-        text,
-        userMessage.mediaBase64,
-        userMessage.mediaMimeType
-      );
+        memories: memories || [],
+        history: chatHistoryForAPI,
+        userInput: text,
+        mediaBase64: userMessage.mediaBase64,
+        mediaMimeType: userMessage.mediaMimeType
+      });
 
       const aiMessage = {
         id: Math.random().toString(),
@@ -101,7 +101,7 @@ export default function PersonalityChat({ profile, memories }) {
       setPlayingMessageId(null);
     } else {
       setPlayingMessageId(msgId);
-      await playSpeech(text, profile?.voice_id);
+      await playSpeech(text, profile?.voice_id, profile?.gender);
     }
   };
 
