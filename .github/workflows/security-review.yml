@@ -1,0 +1,265 @@
+name: Security Review (SAST, DAST, Dependencies, Secrets)
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  security-review:
+    name: 🛡️ Full Security Review
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node.js (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 🐍 Setup Python (for Semgrep)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # -----------------------------------------------------------------
+      # PHASE 1 — Auto-detect backend technology
+      # -----------------------------------------------------------------
+      - name: 🔎 Detect Backend Technology Stack
+        id: detect
+        run: |
+          echo "## 🔎 Detected Technology Stack" >> $GITHUB_STEP_SUMMARY
+          DETECTED=""
+          if [ -f backend/package.json ]; then
+            DETECTED="Node.js / Express (backend/package.json)"
+            grep -q '"express"' backend/package.json && echo "- Framework: **Express.js**" >> $GITHUB_STEP_SUMMARY
+          fi
+          for f in $(find . -maxdepth 3 -iname "requirements.txt" -not -path "*/node_modules/*" 2>/dev/null); do
+            DETECTED="$DETECTED, Python ($f)"; echo "- Found Python project: $f" >> $GITHUB_STEP_SUMMARY
+          done
+          for f in $(find . -maxdepth 3 -iname "pom.xml" -o -iname "build.gradle" -not -path "*/node_modules/*" 2>/dev/null); do
+            DETECTED="$DETECTED, Java ($f)"; echo "- Found Java project: $f" >> $GITHUB_STEP_SUMMARY
+          done
+          for f in $(find . -maxdepth 3 -iname "go.mod" -not -path "*/node_modules/*" 2>/dev/null); do
+            DETECTED="$DETECTED, Go ($f)"; echo "- Found Go project: $f" >> $GITHUB_STEP_SUMMARY
+          done
+          for f in $(find . -maxdepth 3 -iname "Gemfile" -not -path "*/node_modules/*" 2>/dev/null); do
+            DETECTED="$DETECTED, Ruby ($f)"; echo "- Found Ruby project: $f" >> $GITHUB_STEP_SUMMARY
+          done
+          for f in $(find . -maxdepth 3 -iname "composer.json" -not -path "*/node_modules/*" 2>/dev/null); do
+            DETECTED="$DETECTED, PHP ($f)"; echo "- Found PHP project: $f" >> $GITHUB_STEP_SUMMARY
+          done
+          for f in $(find . -maxdepth 3 -iname "*.csproj" -not -path "*/node_modules/*" 2>/dev/null); do
+            DETECTED="$DETECTED, .NET ($f)"; echo "- Found .NET project: $f" >> $GITHUB_STEP_SUMMARY
+          done
+          echo "- Node workspaces found: $(find . -maxdepth 2 -iname package.json -not -path "*/node_modules/*" | tr '\n' ' ')" >> $GITHUB_STEP_SUMMARY
+          echo "detected=$DETECTED" >> "$GITHUB_OUTPUT"
+          echo "Detected stack: $DETECTED"
+
+      # -----------------------------------------------------------------
+      # Install dependencies for every workspace we need to scan/run
+      # -----------------------------------------------------------------
+      - name: 📦 Install Dependencies (backend, e2e-tests, security tooling)
+        run: |
+          cd backend && npm config set legacy-peer-deps true && npm install --legacy-peer-deps && cd ..
+          cd e2e-tests && npm config set legacy-peer-deps true && npm install --legacy-peer-deps && cd ..
+          cd "Vulnerability Test Results" && npm install && cd ..
+
+      - name: 🧹 Clean Up Old/Stale Security Reports (always run fresh)
+        run: |
+          echo "Removing any pre-existing reports so this run's output is always fresh..."
+          rm -f "Vulnerability Test Results"/*.xlsx
+          rm -f "Vulnerability Test Results"/*.md
+          rm -rf "Vulnerability Test Results/raw-scans"
+          mkdir -p "Vulnerability Test Results/raw-scans"
+          echo "Done."
+
+      # -----------------------------------------------------------------
+      # PHASE 3 — SAST: Semgrep
+      # -----------------------------------------------------------------
+      - name: 🔍 Install Semgrep
+        run: pip install semgrep
+
+      - name: 🔍 Run Semgrep SAST Scan
+        continue-on-error: true
+        run: |
+          semgrep --config auto --json \
+            --output "Vulnerability Test Results/raw-scans/semgrep-report.json" \
+            --exclude node_modules --exclude dist --exclude "*.min.js" \
+            backend/ app/src web/src e2e-tests/utils e2e-tests/mock-supabase e2e-tests/vulnerability-testing
+
+      # -----------------------------------------------------------------
+      # PHASE 3 — Secret Scanning: Gitleaks
+      # -----------------------------------------------------------------
+      - name: 🔑 Install Gitleaks
+        run: |
+          curl -sSL -o gitleaks.tar.gz https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz
+          tar -xzf gitleaks.tar.gz gitleaks
+          sudo mv gitleaks /usr/local/bin/
+
+      - name: 🔑 Run Gitleaks Secret Scan
+        continue-on-error: true
+        run: |
+          gitleaks detect --source . --no-git -v \
+            --report-format json \
+            --report-path "Vulnerability Test Results/raw-scans/gitleaks-report.json" || true
+
+      - name: 🙈 Redact Raw Secrets From Gitleaks Report Before It Ever Leaves This Runner
+        # Gitleaks' raw JSON embeds the full plaintext secret. This MUST run
+        # before any artifact upload or report generation step touches that
+        # file, so a real secret is never written into a downloadable CI
+        # artifact or a committed report.
+        run: node "Vulnerability Test Results/scripts/redact-gitleaks.mjs"
+
+      # -----------------------------------------------------------------
+      # PHASE 5 — Dependency Scanning: npm audit + Trivy + Dependency Review
+      # -----------------------------------------------------------------
+      - name: 📦 Run npm audit (app, web, e2e-tests)
+        continue-on-error: true
+        run: |
+          cd "Vulnerability Test Results" && npm run audit:all
+
+      - name: 🛡️ Run Trivy Filesystem Scan (dependency CVEs)
+        uses: aquasecurity/trivy-action@0.24.0
+        continue-on-error: true
+        with:
+          scan-type: 'fs'
+          scan-ref: '.'
+          skip-dirs: 'node_modules,dist,web/dist,app/node_modules,web/node_modules,backend/node_modules,e2e-tests/node_modules'
+          format: 'json'
+          output: 'Vulnerability Test Results/raw-scans/trivy-report.json'
+          severity: 'CRITICAL,HIGH,MEDIUM'
+          exit-code: '0'
+
+      - name: 📋 GitHub Dependency Review (PRs only)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+        continue-on-error: true
+
+      # -----------------------------------------------------------------
+      # PHASE 4 — DAST: live non-destructive test matrix against mock API
+      # -----------------------------------------------------------------
+      - name: 🔌 Start Mock Backend Server
+        run: |
+          nohup node backend/mock-supabase/server.js > backend.log 2>&1 &
+
+      - name: ⏳ Wait for Mock API Server (Port 54321)
+        run: |
+          python3 -c "
+          import socket, time
+          port = 54321
+          start_time = time.time()
+          while True:
+              try:
+                  s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                  s.settimeout(1)
+                  s.connect(('127.0.0.1', port))
+                  s.close()
+                  print(f'API Port {port} is open and ready.')
+                  break
+              except Exception:
+                  if time.time() - start_time > 60:
+                      raise TimeoutError(f'Timed out waiting for port {port}')
+                  time.sleep(2)
+          " || (echo "::error::Mock backend never came up. backend.log:" && cat backend.log && exit 1)
+
+      - name: 🧪 Run Live DAST Security Test Matrix (non-destructive)
+        run: |
+          cd "Vulnerability Test Results" && npm run dast
+
+      - name: 🪵 Dump Backend Logs (on failure)
+        if: failure()
+        run: cat backend.log || echo "no backend.log"
+
+      # -----------------------------------------------------------------
+      # PHASE 6/7/8 — Generate reports
+      # -----------------------------------------------------------------
+      - name: 📊 Generate Security Reports (MD + Excel)
+        id: reports
+        run: |
+          cd "Vulnerability Test Results" && npm run generate
+
+      - name: 📈 Extract Findings Summary for Gate & Job Summary
+        id: summary
+        run: |
+          node -e "
+          import('./Vulnerability Test Results/scripts/curated-findings.mjs').then(({ findings }) => {
+            const order = ['Critical','High','Medium','Low','Informational'];
+            const counts = Object.fromEntries(order.map(s => [s, findings.filter(f => f.severity === s).length]));
+            const fs = require('fs');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, \`critical=\${counts.Critical}\n\`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, \`high=\${counts.High}\n\`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, \`medium=\${counts.Medium}\n\`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, \`low=\${counts.Low}\n\`);
+            console.log('Severity counts:', counts);
+          });
+          "
+
+      - name: 📝 Publish GitHub Actions Job Summary
+        if: always()
+        run: |
+          echo "## 🛡️ Security Review Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          if [ -f "Vulnerability Test Results/executive-summary.md" ]; then
+            cat "Vulnerability Test Results/executive-summary.md" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "⚠️ executive-summary.md was not generated." >> $GITHUB_STEP_SUMMARY
+          fi
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📁 Full deliverables are attached as build artifacts below:" >> $GITHUB_STEP_SUMMARY
+          echo "- \`security-review.md\` — full findings write-up" >> $GITHUB_STEP_SUMMARY
+          echo "- \`executive-summary.md\` — scorecard + top risks" >> $GITHUB_STEP_SUMMARY
+          echo "- \`dependency-report.md\` — full dependency advisory breakdown" >> $GITHUB_STEP_SUMMARY
+          echo "- \`endpoint-inventory.xlsx\` — API inventory" >> $GITHUB_STEP_SUMMARY
+          echo "- \`findings.xlsx\` — Security Findings, Endpoint Inventory, Dependency Vulnerabilities, Risk Summary, and a 300+ row Test Case Matrix" >> $GITHUB_STEP_SUMMARY
+          echo "- Raw tool output (Semgrep, Gitleaks, Trivy, npm audit, DAST matrix) under \`raw-scans/\` for auditability" >> $GITHUB_STEP_SUMMARY
+
+      # -----------------------------------------------------------------
+      # Upload every deliverable as an artifact — always, even on failure
+      # -----------------------------------------------------------------
+      - name: 💾 Upload Security Review Reports (Markdown + Excel)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-review-reports
+          path: |
+            Vulnerability Test Results/security-review.md
+            Vulnerability Test Results/executive-summary.md
+            Vulnerability Test Results/dependency-report.md
+            Vulnerability Test Results/endpoint-inventory.xlsx
+            Vulnerability Test Results/findings.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: 💾 Upload Raw Scan Output (Semgrep, Gitleaks, Trivy, npm audit, DAST)
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: security-raw-scan-data
+          path: Vulnerability Test Results/raw-scans/
+          retention-days: 30
+          if-no-files-found: warn
+
+      # -----------------------------------------------------------------
+      # Fail the job ONLY on Critical findings — after everything above
+      # has already run and every artifact is already uploaded.
+      # -----------------------------------------------------------------
+      - name: 🚨 Enforce Critical-Severity Gate
+        run: |
+          CRITICAL="${{ steps.summary.outputs.critical }}"
+          echo "Critical findings: ${CRITICAL:-0}"
+          if [ -n "$CRITICAL" ] && [ "$CRITICAL" -gt 0 ]; then
+            echo "::error::${CRITICAL} Critical-severity finding(s) detected — failing the build. See the security-review-reports artifact for details."
+            exit 1
+          else
+            echo "✅ No Critical-severity findings — build passes (High/Medium/Low/Informational findings do not fail the build, see artifacts)."
+          fi
