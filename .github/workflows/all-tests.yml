@@ -32,6 +32,12 @@ jobs:
           npm config set legacy-peer-deps true
           npm install --legacy-peer-deps
 
+      - name: 📦 Install Backend (Mock Supabase) Dependencies
+        run: |
+          cd backend
+          npm config set legacy-peer-deps true
+          npm install --legacy-peer-deps
+
       - name: 🧹 Clean Up Old/Stale Reports (always run tests fresh)
         run: |
           echo "Removing any pre-existing report artifacts so this run's reports are always fresh..."
@@ -63,7 +69,7 @@ jobs:
                       raise TimeoutError(f'Timed out waiting for port {port}')
                   print(f'Waiting for port {port}...')
                   time.sleep(2)
-          "
+          " || (echo "::error::Mock backend server never came up. Dumping backend.log:" && cat backend.log && exit 1)
 
       # ---------------------------------------------------------------
       # TEST 1: Selenium Web E2E
