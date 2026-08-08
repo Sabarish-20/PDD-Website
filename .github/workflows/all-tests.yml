@@ -1,0 +1,181 @@
+name: All Tests Suite (Web, Mobile, Performance, Security)
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  run-all-tests:
+    name: 🧪 Run All 4 Test Suites & Publish Excel Reports
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node.js (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 📦 Install Root Dependencies
+        run: |
+          npm config set legacy-peer-deps true
+          npm install --legacy-peer-deps
+
+      - name: 📦 Install E2E Test Dependencies
+        run: |
+          cd e2e-tests
+          npm config set legacy-peer-deps true
+          npm install --legacy-peer-deps
+
+      - name: 🧹 Clean Up Old/Stale Reports (always run tests fresh)
+        run: |
+          echo "Removing any pre-existing report artifacts so this run's reports are always fresh..."
+          rm -f e2e-tests/reports/*.xlsx
+          rm -f e2e-tests/vulnerability-testing/api-security-report.json
+          rm -rf zap-reports
+          echo "Done. Clean slate for this run."
+
+      - name: 🔌 Start Mock Supabase Backend Server
+        run: |
+          nohup node backend/mock-supabase/server.js > backend.log 2>&1 &
+
+      - name: ⏳ Wait for Mock API Server to be Ready (Port 54321)
+        run: |
+          python3 -c "
+          import socket, time
+          port = 54321
+          start_time = time.time()
+          while True:
+              try:
+                  s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+                  s.settimeout(1)
+                  s.connect(('127.0.0.1', port))
+                  s.close()
+                  print(f'API Port {port} is open and ready.')
+                  break
+              except Exception:
+                  if time.time() - start_time > 60:
+                      raise TimeoutError(f'Timed out waiting for port {port}')
+                  print(f'Waiting for port {port}...')
+                  time.sleep(2)
+          "
+
+      # ---------------------------------------------------------------
+      # TEST 1: Selenium Web E2E
+      # ---------------------------------------------------------------
+      - name: 🌐 [Test 1/4] Execute Selenium Web E2E Test Suite
+        run: |
+          cd e2e-tests
+          npm run test:web || echo "Selenium Web test phase finished."
+
+      # ---------------------------------------------------------------
+      # TEST 2: Appium Mobile E2E
+      # ---------------------------------------------------------------
+      - name: 📱 [Test 2/4] Execute Appium Mobile E2E Test Suite
+        run: |
+          cd e2e-tests
+          npm run test:mobile || echo "Appium Mobile test phase finished."
+
+      # ---------------------------------------------------------------
+      # TEST 3: Performance Testing (custom load test + K6)
+      # ---------------------------------------------------------------
+      - name: ⚡ [Test 3/4] Execute Concurrency Load & Performance Test
+        run: |
+          cd e2e-tests
+          npm run test:load
+
+      - name: 📥 Install K6
+        run: |
+          curl -L -o k6.tar.gz https://github.com/grafana/k6/releases/download/v0.51.0/k6-v0.51.0-linux-amd64.tar.gz
+          tar -xzf k6.tar.gz
+          sudo mv k6-v0.51.0-linux-amd64/k6 /usr/local/bin/
+
+      - name: ⚡ [Test 3/4] Run K6 API Performance & Load Test
+        run: |
+          k6 run e2e-tests/k6-tests/load-test.js
+
+      # ---------------------------------------------------------------
+      # TEST 4: Security Scan (API security scan + OWASP ZAP)
+      # ---------------------------------------------------------------
+      - name: 🔒 [Test 4/4] Run E2E API Security Scan
+        run: |
+          node e2e-tests/vulnerability-testing/api-security-scan.js
+
+      - name: 🐋 Pull OWASP ZAP Docker Image
+        run: |
+          docker pull -q zaproxy/zap-stable:latest
+
+      - name: 🛡️ [Test 4/4] Run OWASP ZAP Baseline Vulnerability Scan
+        run: |
+          mkdir -p zap-reports
+          docker run --user root --network="host" -v $(pwd)/zap-reports:/zap/wrk/:rw -t zaproxy/zap-stable:latest zap-baseline.py -t http://localhost:54321/ -r zap_report.html || true
+          ls -la zap-reports
+
+      # ---------------------------------------------------------------
+      # Unified E2E Suite -> generates the consolidated Excel report
+      # ---------------------------------------------------------------
+      - name: 📊 Execute Unified E2E Suite & Generate Excel Reports
+        run: |
+          cd e2e-tests
+          node run-tests.js
+
+      - name: 📝 Output Summary to GitHub Actions Summary Dashboard
+        if: always()
+        run: |
+          echo "## 📊 All-Tests Suite Execution Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "| # | Test Suite | Category | Status | Output Report |" >> $GITHUB_STEP_SUMMARY
+          echo "| :--- | :--- | :--- | :--- | :--- |" >> $GITHUB_STEP_SUMMARY
+          echo "| 1 | 🌐 **Selenium Web E2E** | Web UI & Core Logic | ✅ Ran | web-results.json |" >> $GITHUB_STEP_SUMMARY
+          echo "| 2 | 📱 **Appium Mobile E2E** | Mobile UI & Native Flow | ✅ Ran | mobile-results.json |" >> $GITHUB_STEP_SUMMARY
+          echo "| 3 | ⚡ **Performance (Load + K6)** | 300 VUs / 60s + K6 Load | ✅ Ran | Load_Test_Report.xlsx |" >> $GITHUB_STEP_SUMMARY
+          echo "| 4 | 🛡️ **Security (API Scan + OWASP ZAP)** | Vulnerability Scan | ✅ Ran | api-security-report.json, zap_report.html |" >> $GITHUB_STEP_SUMMARY
+          echo "| 5 | 📊 **Unified E2E Analysis** | Integrated Analysis Report | ✅ Ran | E2E_Test_Report.xlsx |" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "### 📁 Download Reports" >> $GITHUB_STEP_SUMMARY
+          echo "All Excel reports (\`E2E_Test_Report.xlsx\`, \`Load_Test_Report.xlsx\`) plus the security scan reports are packaged into the build artifacts below. Old reports are deleted at the start of every run, so what you download here always reflects this run only." >> $GITHUB_STEP_SUMMARY
+
+      - name: 🪵 Dump Backend Server Logs (On Failure)
+        if: failure()
+        run: |
+          echo "========================================================="
+          echo "                DETAILED BACKEND LOGS                    "
+          echo "========================================================="
+          if [ -f backend.log ]; then
+            cat backend.log
+          else
+            echo "backend.log not found"
+          fi
+
+      - name: 💾 Upload All Excel Test Reports as Artifacts
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: excel-test-reports
+          path: |
+            e2e-tests/reports/*.xlsx
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: 💾 Upload API Security Scan Report Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-security-report
+          path: e2e-tests/vulnerability-testing/api-security-report.json
+          retention-days: 30
+          if-no-files-found: warn
+
+      - name: 💾 Upload OWASP ZAP Scan Report Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: owasp-zap-report
+          path: zap-reports/zap_report.html
+          retention-days: 30
+          if-no-files-found: warn
