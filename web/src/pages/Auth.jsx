@@ -77,6 +77,7 @@ export default function Auth({ onAuthSuccess }) {
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <User size={18} style={{ position: 'absolute', left: '12px', color: 'var(--color-accent)' }} />
               <input
+                id="authUsername"
                 type="text"
                 className="input-premium"
                 style={{ paddingLeft: '40px' }}
@@ -85,6 +86,7 @@ export default function Auth({ onAuthSuccess }) {
                 onChange={(e) => setUsername(e.target.value)}
                 disabled={isLoading}
                 autoCapitalize="none"
+                autoComplete="username"
                 required
               />
             </div>
@@ -97,6 +99,7 @@ export default function Auth({ onAuthSuccess }) {
             <div style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
               <Lock size={18} style={{ position: 'absolute', left: '12px', color: 'var(--color-accent)' }} />
               <input
+                id="authPassword"
                 type="password"
                 className="input-premium"
                 style={{ paddingLeft: '40px' }}
@@ -105,6 +108,7 @@ export default function Auth({ onAuthSuccess }) {
                 onChange={(e) => setPassword(e.target.value)}
                 disabled={isLoading}
                 minLength={6}
+                autoComplete="current-password"
                 required
               />
             </div>

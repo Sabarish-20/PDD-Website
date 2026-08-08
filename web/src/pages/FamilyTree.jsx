@@ -142,6 +142,7 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
         
         <div style={{ display: 'flex', gap: '12px' }}>
           <input
+            id="familyNewNameInput"
             type="text"
             className="input-premium"
             placeholder="Enter family member name (e.g. Aunt Sarah)"
@@ -150,7 +151,7 @@ export default function FamilyTree({ token, user, collaborators, setCollaborator
             disabled={isLoading}
             style={{ flex: 1 }}
           />
-          <button type="submit" className="btn-premium" disabled={isLoading || !newName.trim()}>
+          <button id="familyAddButton" type="submit" className="btn-premium" disabled={isLoading || !newName.trim()}>
             <Plus size={16} />
             <span>Add Member</span>
           </button>

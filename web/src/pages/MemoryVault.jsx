@@ -148,7 +148,7 @@ export default function MemoryVault({ token, user, profile, memories, setMemorie
             Preserve photos, voice notes, video clips, and written stories.
           </p>
         </div>
-        <button className="btn-premium" onClick={() => setShowAddModal(true)} style={{ padding: '10px 18px' }}>
+        <button id="vaultAddMemoryButton" className="btn-premium" onClick={() => setShowAddModal(true)} style={{ padding: '10px 18px' }}>
           <Plus size={16} />
           <span>Add Memory</span>
         </button>
@@ -267,6 +267,7 @@ export default function MemoryVault({ token, user, profile, memories, setMemorie
                   Memory Title *
                 </label>
                 <input
+                  id="vaultMemoryTitleInput"
                   type="text"
                   className="input-premium"
                   placeholder="e.g. Summer trip to the lake"
@@ -348,7 +349,7 @@ export default function MemoryVault({ token, user, profile, memories, setMemorie
                 <button type="button" className="btn-premium-secondary" onClick={() => setShowAddModal(false)} style={{ flex: 1 }}>
                   Cancel
                 </button>
-                <button type="submit" className="btn-premium" disabled={isLoading || !title.trim()} style={{ flex: 1 }}>
+                <button id="vaultSaveMemoryButton" type="submit" className="btn-premium" disabled={isLoading || !title.trim()} style={{ flex: 1 }}>
                   {isLoading ? "Saving..." : "Save Memory"}
                 </button>
               </div>

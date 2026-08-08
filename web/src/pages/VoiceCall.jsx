@@ -146,6 +146,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
       <div style={{ position: 'relative', zIndex: 2, display: 'flex', alignItems: 'center', gap: '20px', marginBottom: '24px' }}>
         {isSupported && (
           <button
+            id="voiceMicButton"
             onClick={startListening}
             disabled={status !== 'idle'}
             className="btn-premium"
@@ -166,6 +167,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
         )}
 
         <button
+          id="voiceEndCallButton"
           onClick={() => setActiveTab('home')}
           className="btn-premium-secondary"
           style={{
@@ -188,6 +190,7 @@ export default function VoiceCall({ profile, memories, setActiveTab }) {
       {/* Fallback Text Input */}
       <form onSubmit={handleTypeSubmit} style={{ position: 'relative', zIndex: 2, display: 'flex', gap: '8px', maxWidth: '440px', width: '100%' }}>
         <input
+          id="voiceTypeInput"
           type="text"
           className="input-premium"
           placeholder="Or type a message to speak..."

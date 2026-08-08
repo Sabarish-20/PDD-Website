@@ -76,6 +76,14 @@ export default function App() {
     }
   };
 
+  // Keep both the active `profile` and the `profiles` list (used by the
+  // profile-switcher screen) in sync when a profile is edited in Settings —
+  // otherwise the switcher keeps showing pre-edit data for the active profile.
+  const handleProfileUpdated = (updatedProfile) => {
+    setProfile(updatedProfile);
+    setProfiles((prev) => prev.map((p) => (p.id === updatedProfile.id ? updatedProfile : p)));
+  };
+
   const handleSignOut = async () => {
     await supabase.auth.signOut();
     setPhase('auth');
@@ -171,7 +179,7 @@ export default function App() {
       case 'family':
         return <FamilyTree token={token} user={user} collaborators={collaborators} setCollaborators={setCollaborators} />;
       case 'settings':
-        return <Settings profile={profile} onSignOut={handleSignOut} onSwitchProfile={() => setPhase('selectProfile')} onProfileUpdated={setProfile} />;
+        return <Settings profile={profile} onSignOut={handleSignOut} onSwitchProfile={() => setPhase('selectProfile')} onProfileUpdated={handleProfileUpdated} />;
       default:
         return <Dashboard profile={profile} memories={memories} setMemories={setMemories} setActiveTab={setActiveTab} />;
     }

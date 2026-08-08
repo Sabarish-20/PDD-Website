@@ -157,11 +157,13 @@ export default function CreateProfile({ token, user, canCancel, onCancel, onProf
               Full Name *
             </label>
             <input
+              id="profileFullName"
               type="text"
               className="input-premium"
               placeholder="e.g. Eleanor Vance"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
+              autoComplete="off"
               required
             />
           </div>
@@ -304,7 +306,7 @@ export default function CreateProfile({ token, user, canCancel, onCancel, onProf
                 Cancel
               </button>
             )}
-            <button type="submit" className="btn-premium" disabled={isLoading || !fullName.trim()} style={{ flex: canCancel ? 1 : '1 1 auto', padding: '12px', justifyContent: 'center' }}>
+            <button id="profileContinueButton" type="submit" className="btn-premium" disabled={isLoading || !fullName.trim()} style={{ flex: canCancel ? 1 : '1 1 auto', padding: '12px', justifyContent: 'center' }}>
               {isLoading ? loadingText : "Save Profile & Enter Space"}
             </button>
           </div>

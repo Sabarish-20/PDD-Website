@@ -1,36 +1,16 @@
 import { expect } from 'chai';
 import { By, until } from 'selenium-webdriver';
 import { createDriver } from '../conf.js';
+import { resetBackend, loginAndCreateProfile, goToTab, clearReactInput } from '../helpers/flow.js';
 
 describe('GriefBridge Dashboard Navigation and Settings Panel', function () {
   this.timeout(40000);
   let driver;
-  const baseUrl = 'http://localhost:5173';
 
   before(async () => {
+    await resetBackend();
     driver = await createDriver();
-    // Pre-authenticate by going through onboarding, login and profile creation
-    await driver.get(baseUrl);
-    
-    // Splash screen wait
-    await driver.wait(until.elementLocated(By.css('h2')), 6000);
-    
-    // Onboarding Get Started
-    await driver.findElement(By.xpath("//button[text()='Get Started']")).click();
-    
-    // Auth Login
-    await driver.wait(until.elementLocated(By.id('authUsername')), 5000);
-    await driver.findElement(By.id('authUsername')).sendKeys('e2etestuser');
-    await driver.findElement(By.id('authPassword')).sendKeys('password123');
-    await driver.findElement(By.xpath("//button[type='submit']")).click();
-    
-    // Profile creation
-    await driver.wait(until.elementLocated(By.id('profileFullName')), 5000);
-    await driver.findElement(By.id('profileFullName')).sendKeys('John Doe');
-    await driver.findElement(By.id('profileContinueButton')).click();
-    
-    // Wait for Dashboard
-    await driver.wait(until.elementLocated(By.xpath("//span[text()='GriefBridge']")), 6000);
+    await loginAndCreateProfile(driver, { username: 'dashboardtestuser', fullName: 'John Doe' });
   });
 
   after(async () => {
@@ -38,305 +18,304 @@ describe('GriefBridge Dashboard Navigation and Settings Panel', function () {
   });
 
   // ==========================================
-  // SUITE 3: HOME DASHBOARD (15 Test Cases)
+  // SUITE 1: HOME DASHBOARD CONTENT (real Dashboard.jsx)
   // ==========================================
-  describe('Home Dashboard Interface', () => {
-
-    it('TC-DSH-001: Should display dashboard page title containing relative target name', async () => {
+  describe('Home Dashboard content', () => {
+    it('TC-DSH-001: page heading greets using the real profile name (lowercased template)', async () => {
       const heading = await driver.findElement(By.css('h1')).getText();
-      expect(heading.toLowerCase()).to.contain('memory space');
+      expect(heading.toLowerCase()).to.contain('john doe');
     });
 
-    it('TC-DSH-002: Should display relative full name header in dashboard card', async () => {
-      const label = await driver.findElement(By.xpath("//h2[contains(text(),'John Doe')]"));
-      expect(label).to.not.be.null;
+    it('TC-DSH-002: displays the profile full name in the featured card', async () => {
+      const el = await driver.findElement(By.xpath("//h2[contains(text(),'John Doe')]"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-003: Should display active collaborator badge', async () => {
-      const element = await driver.findElement(By.xpath("//span[contains(text(),'Active')]"));
-      expect(element).to.not.be.null;
+    it('TC-DSH-003: displays the relationship label in the featured card', async () => {
+      const el = await driver.findElement(By.xpath("//p[contains(text(),'Relationship:')]"));
+      expect(await el.getText()).to.contain('Parent');
     });
 
-    it('TC-DSH-004: Should show quick-action box "Open Vault"', async () => {
-      const btn = await driver.findElement(By.xpath("//button[contains(text(),'Open Vault')]"));
-      expect(btn).to.not.be.null;
+    it('TC-DSH-004: shows the "Edit Profile" quick action in the featured card', async () => {
+      const el = await driver.findElement(By.xpath("//button[contains(text(),'Edit Profile')]"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-005: Should show quick-action box "Write Journal"', async () => {
-      const btn = await driver.findElement(By.xpath("//button[contains(text(),'Write Journal')]"));
-      expect(btn).to.not.be.null;
+    it('TC-DSH-005: shows the "Chat Companion" quick-action card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Chat Companion']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-006: Should show quick-action box "Call Voice"', async () => {
-      const btn = await driver.findElement(By.xpath("//button[contains(text(),'Call Voice')]"));
-      expect(btn).to.not.be.null;
+    it('TC-DSH-006: shows the "Voice Call" quick-action card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Voice Call']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-007: Should display memories count statistic card', async () => {
-      const countCard = await driver.findElement(By.xpath("//div[contains(text(),'Vault Memories')]/following-sibling::div"));
-      expect(await countCard.getText()).to.equal('0');
+    it('TC-DSH-007: shows the "Grief Journal" quick-action card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Grief Journal']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-008: Should display journal reflections count statistic card', async () => {
-      const countCard = await driver.findElement(By.xpath("//div[contains(text(),'Journal Logs')]/following-sibling::div"));
-      expect(await countCard.getText()).to.equal('0');
+    it('TC-DSH-008: shows the "Memory Vault" quick-action card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Memory Vault']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-009: Should display active relatives count statistic card', async () => {
-      const countCard = await driver.findElement(By.xpath("//div[contains(text(),'Family Relatives')]/following-sibling::div"));
-      expect(await countCard.getText()).to.equal('0');
+    it('TC-DSH-009: shows the "Memory of the Day" section heading', async () => {
+      const el = await driver.findElement(By.xpath("//h3[contains(text(),'Memory of the Day')]"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-010: Should display "Relationship Profile Details" card summary', async () => {
-      const section = await driver.findElement(By.xpath("//h3[text()='Relationship Profile']"));
-      expect(section).to.not.be.null;
+    it('TC-DSH-010: shows the empty-vault message when no memories exist yet', async () => {
+      const el = await driver.findElement(By.xpath("//p[contains(text(),'memory vault is currently empty')]"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-011: Should verify core traits are listed on the profile info panel', async () => {
-      const traitsHeader = await driver.findElement(By.xpath("//span[text()='Traits']"));
-      expect(traitsHeader).to.not.be.null;
+    it('TC-DSH-011: shows the "Add Your First Memory" call-to-action when empty', async () => {
+      const el = await driver.findElement(By.xpath("//span[text()='Add Your First Memory']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-DSH-012: Should verify topics list header is present on dashboard info panel', async () => {
-      const topicsHeader = await driver.findElement(By.xpath("//span[text()='Topics Loved']"));
-      expect(topicsHeader).to.not.be.null;
+    it('TC-DSH-012: page footer displays the GriefBridge copyright notice', async () => {
+      const el = await driver.findElement(By.css('.footer-layout'));
+      expect(await el.getText()).to.contain('GriefBridge');
     });
 
-    it('TC-DSH-013: Should display the love language summary information block', async () => {
-      const loveLang = await driver.findElement(By.xpath("//div[contains(text(),'Love Language')]")).getText();
-      expect(loveLang).to.contain('Words');
-    });
-
-    it('TC-DSH-014: Should render daily quote/insight text block in home view', async () => {
-      const insight = await driver.findElement(By.xpath("//h4[text()='Daily Remembrance']/following-sibling::p")).getText();
-      expect(insight).to.not.be.empty;
-    });
-
-    it('TC-DSH-015: Should render layout footer at the bottom of the dashboard', async () => {
-      const footer = await driver.findElement(By.css('footer')).getText();
-      expect(footer).to.contain('GriefBridge. A respectful, secure, and private space');
-    });
-  });
-
-  // ==========================================
-  // SUITE 4: NAVIGATION TABS (15 Test Cases)
-  // ==========================================
-  describe('Tab Navigation Bar Routing', () => {
-
-    it('TC-NAV-001: Should display tab navigation menu list', async () => {
-      const nav = await driver.findElement(By.className('tab-nav'));
-      expect(nav).to.not.be.null;
-    });
-
-    it('TC-NAV-002: Should check Home button starts in active state', async () => {
-      const homeBtn = await driver.findElement(By.xpath("//button[text()='Home']"));
-      const classes = await homeBtn.getAttribute('class');
-      expect(classes).to.contain('is-active');
-    });
-
-    it('TC-NAV-003: Should click Chat tab and verify URL changes or views swap', async () => {
-      const btn = await driver.findElement(By.xpath("//button[text()='Chat']"));
-      await btn.click();
-      const currentActive = await btn.getAttribute('class');
-      expect(currentActive).to.contain('is-active');
-      const chatHeading = await driver.wait(until.elementLocated(By.xpath("//p[contains(text(),'Simulated conversation')]")), 3000);
-      expect(chatHeading).to.not.be.null;
-    });
-
-    it('TC-NAV-004: Should click Call tab and verify active status transitions', async () => {
-      const btn = await driver.findElement(By.xpath("//button[text()='Call']"));
-      await btn.click();
-      const currentActive = await btn.getAttribute('class');
-      expect(currentActive).to.contain('is-active');
-      const callStatus = await driver.findElement(By.xpath("//p[contains(text(),'Establish connection')]"));
-      expect(callStatus).to.not.be.null;
-    });
-
-    it('TC-NAV-005: Should click Journal tab and verify active status transitions', async () => {
-      const btn = await driver.findElement(By.xpath("//button[text()='Journal']"));
-      await btn.click();
-      const currentActive = await btn.getAttribute('class');
-      expect(currentActive).to.contain('is-active');
-      const journalTitle = await driver.findElement(By.xpath("//h1[text()='Grief Journal']"));
-      expect(journalTitle).to.not.be.null;
-    });
-
-    it('TC-NAV-006: Should click Vault tab and verify active status transitions', async () => {
-      const btn = await driver.findElement(By.xpath("//button[text()='Vault']"));
-      await btn.click();
-      const currentActive = await btn.getAttribute('class');
-      expect(currentActive).to.contain('is-active');
-      const vaultTitle = await driver.findElement(By.xpath("//h1[text()='Memory Vault']"));
-      expect(vaultTitle).to.not.be.null;
-    });
-
-    it('TC-NAV-007: Should click Family tab and verify active status transitions', async () => {
-      const btn = await driver.findElement(By.xpath("//button[text()='Family']"));
-      await btn.click();
-      const currentActive = await btn.getAttribute('class');
-      expect(currentActive).to.contain('is-active');
-      const familyTitle = await driver.findElement(By.xpath("//h1[text()='Family Vault Collaborators']"));
-      expect(familyTitle).to.not.be.null;
-    });
-
-    it('TC-NAV-008: Should click Settings tab and verify active status transitions', async () => {
-      const btn = await driver.findElement(By.xpath("//button[text()='Settings']"));
-      await btn.click();
-      const currentActive = await btn.getAttribute('class');
-      expect(currentActive).to.contain('is-active');
-      const settingsTitle = await driver.findElement(By.xpath("//h1[text()='App Settings']"));
-      expect(settingsTitle).to.not.be.null;
-    });
-
-    it('TC-NAV-009: Should click header logo to return back to Home dashboard', async () => {
-      const logo = await driver.findElement(By.xpath("//span[text()='GriefBridge']/parent::div"));
+    it('TC-DSH-013: header logo/name is clickable and returns to Home from elsewhere', async () => {
+      await goToTab(driver, 'Settings');
+      const logo = await driver.findElement(By.xpath("//span[text()='GriefBridge']"));
       await logo.click();
-      const homeBtn = await driver.findElement(By.xpath("//button[text()='Home']"));
-      const classes = await homeBtn.getAttribute('class');
-      expect(classes).to.contain('is-active');
+      const heading = await driver.wait(until.elementLocated(By.css('h1')), 5000);
+      expect((await heading.getText()).toLowerCase()).to.contain('john doe');
     });
 
-    it('TC-NAV-010: Should check avatar photo thumbnail in header aligns to active profile', async () => {
-      const avatarContainer = await driver.findElement(By.xpath("//header/div[last()]"));
-      expect(avatarContainer).to.not.be.null;
+    it('TC-DSH-014: clicking the "Chat Companion" card navigates to the Chat tab', async () => {
+      await driver.findElement(By.xpath("//h3[text()='Chat Companion']")).click();
+      await driver.wait(until.elementLocated(By.id('chatInput')), 5000);
+      await goToTab(driver, 'Home'); // return for subsequent tests
     });
 
-    it('TC-NAV-011: Should check profile name matches target in top header menu', async () => {
-      const headerName = await driver.findElement(By.xpath("//header/div[last()]/span")).getText();
-      expect(headerName).to.equal('John Doe');
-    });
-
-    it('TC-NAV-012: Should trigger settings navigation when clicking the top header profile section', async () => {
-      const avatarContainer = await driver.findElement(By.xpath("//header/div[last()]"));
-      await avatarContainer.click();
-      const settingsBtn = await driver.findElement(By.xpath("//button[text()='Settings']"));
-      expect(await settingsBtn.getAttribute('class')).to.contain('is-active');
-    });
-
-    it('TC-NAV-013: Should navigate back to Home using Dashboard direct buttons', async () => {
-      const homeBtn = await driver.findElement(By.xpath("//button[text()='Home']"));
-      await homeBtn.click();
-      expect(await homeBtn.getAttribute('class')).to.contain('is-active');
-    });
-
-    it('TC-NAV-014: Should click quick action "Open Vault" from dashboard and verify Vault tab becomes active', async () => {
-      const actionBtn = await driver.findElement(By.xpath("//button[contains(text(),'Open Vault')]"));
-      await actionBtn.click();
-      const vaultBtn = await driver.findElement(By.xpath("//button[text()='Vault']"));
-      expect(await vaultBtn.getAttribute('class')).to.contain('is-active');
-    });
-
-    it('TC-NAV-015: Should click quick action "Write Journal" and verify Journal tab becomes active', async () => {
-      // Go home first
-      await driver.findElement(By.xpath("//button[text()='Home']")).click();
-      const actionBtn = await driver.findElement(By.xpath("//button[contains(text(),'Write Journal')]"));
-      await actionBtn.click();
-      const journalBtn = await driver.findElement(By.xpath("//button[text()='Journal']"));
-      expect(await journalBtn.getAttribute('class')).to.contain('is-active');
+    it('TC-DSH-015: clicking the "Memory Vault" card navigates to the Vault tab', async () => {
+      await driver.findElement(By.xpath("//h3[text()='Memory Vault']")).click();
+      await driver.wait(until.elementLocated(By.id('vaultAddMemoryButton')), 5000);
+      await goToTab(driver, 'Home');
     });
   });
 
   // ==========================================
-  // SUITE 5: SETTINGS CONTROL PANEL (15 Test Cases)
+  // SUITE 2: TOP NAVIGATION (real App.jsx .tab-nav)
   // ==========================================
-  describe('Settings Tab Controls', () => {
-    
+  describe('Top navigation bar (.tab-nav)', () => {
+    it('TC-NAV-001: renders exactly 7 top-nav tab buttons', async () => {
+      const nav = await driver.findElements(By.css('.tab-nav-button'));
+      expect(nav.length).to.equal(7);
+    });
+
+    const TABS = ['Home', 'Chat', 'Call', 'Journal', 'Vault', 'Family', 'Settings'];
+    TABS.forEach((label, i) => {
+      it(`TC-NAV-TAB-${i + 1}: top-nav tab "${label}" is clickable and becomes active`, async () => {
+        await goToTab(driver, label);
+        const buttons = await driver.findElements(By.css('.tab-nav-button'));
+        let found = false;
+        for (const b of buttons) {
+          const text = await b.getText();
+          if (text.trim() === label) {
+            const cls = await b.getAttribute('class');
+            found = cls.includes('is-active');
+          }
+        }
+        expect(found, `expected the "${label}" tab button to carry the is-active class after clicking it`).to.be.true;
+      });
+    });
+
+    it('TC-NAV-010: user avatar initial reflects the first letter of the username', async () => {
+      await goToTab(driver, 'Home');
+      const avatarLetter = await driver.findElement(By.xpath("//span[contains(@style,'text-transform: uppercase')]")).getText();
+      expect(avatarLetter.toUpperCase()).to.equal('D'); // "dashboardtestuser" -> D
+    });
+  });
+
+  // ==========================================
+  // SUITE 3: MOBILE BOTTOM NAVIGATION (real App.jsx .bottom-nav)
+  // ==========================================
+  describe('Mobile bottom navigation bar (.bottom-nav) — requires a mobile viewport to be visible', () => {
+    // The bottom nav is CSS-hidden at desktop widths by design (it's the
+    // mobile-only nav bar). Selenium's getText() correctly returns "" for
+    // elements that are present in the DOM but not visible, so these checks
+    // must run at a real mobile viewport width, matching how this UI is
+    // actually used.
     before(async () => {
-      // Navigate to Settings
-      await driver.findElement(By.xpath("//button[text()='Settings']")).click();
-      await driver.wait(until.elementLocated(By.xpath("//h1[text()='App Settings']")), 5000);
+      // Navigate via the (still-visible) desktop top-nav BEFORE resizing —
+      // .tab-nav is CSS-hidden at mobile widths, same as .bottom-nav is at
+      // desktop widths, so goToTab() only works pre-resize here.
+      await goToTab(driver, 'Home');
+      await driver.manage().window().setRect({ width: 390, height: 844 });
+    });
+    after(async () => {
+      await driver.manage().window().setRect({ width: 1280, height: 900 });
     });
 
-    it('TC-SET-001: Should display input field for Gemini API Key', async () => {
-      const keysInput = await driver.findElements(By.css("input[type='password']"));
-      expect(keysInput.length).to.be.greaterThanOrEqual(2);
+    it('TC-BNAV-001: renders exactly 5 bottom-nav buttons', async () => {
+      const nav = await driver.findElements(By.css('.bottom-nav-button'));
+      expect(nav.length).to.equal(5);
     });
 
-    it('TC-SET-002: Should allow entering and saving custom Gemini API Key', async () => {
-      const geminiInput = (await driver.findElements(By.css("input[type='password']")))[0];
-      await geminiInput.sendKeys('AIzaSyMockKeyForGeminiAPI');
-      const saveBtn = await driver.findElement(By.xpath("//button[text()='Save API Keys']"));
-      await saveBtn.click();
-      const savedNotice = await driver.wait(until.elementLocated(By.xpath("//span[contains(text(),'Keys Saved')]")), 3000);
-      expect(savedNotice).to.not.be.null;
+    const BOTTOM_TABS = ['Home', 'Chat', 'Call', 'Journal', 'Vault'];
+    BOTTOM_TABS.forEach((label, i) => {
+      it(`TC-BNAV-TAB-${i + 1}: bottom-nav "${label}" button is visible with the expected label text at mobile width`, async () => {
+        const buttons = await driver.findElements(By.css('.bottom-nav-button'));
+        const texts = await Promise.all(buttons.map((b) => b.getText()));
+        expect(texts.map((t) => t.trim())).to.include(label);
+      });
     });
 
-    it('TC-SET-003: Should verify theme options selector renders correctly', async () => {
-      const select = await driver.findElement(By.xpath("//label[contains(text(),'App Color Theme')]/following-sibling::select"));
-      expect(select).to.not.be.null;
+    it('TC-BNAV-010: clicking a bottom-nav button navigates the same as its top-nav counterpart', async () => {
+      const buttons = await driver.findElements(By.css('.bottom-nav-button'));
+      for (const b of buttons) {
+        const text = await b.getText();
+        if (text.trim() === 'Journal') { await b.click(); break; }
+      }
+      await driver.wait(until.elementLocated(By.id('journalEntryTextarea')), 5000);
+      // Return to Home via the bottom-nav itself — .tab-nav (used by goToTab)
+      // is CSS-hidden at this mobile viewport width, same as .bottom-nav is
+      // hidden at desktop width.
+      const homeButtons = await driver.findElements(By.css('.bottom-nav-button'));
+      for (const b of homeButtons) {
+        const text = await b.getText();
+        if (text.trim() === 'Home') { await b.click(); break; }
+      }
+      await driver.wait(until.elementLocated(By.css('h1')), 5000);
     });
 
-    it('TC-SET-004: Should change theme to Dark and verify body class updates', async () => {
-      const select = await driver.findElement(By.xpath("//label[contains(text(),'App Color Theme')]/following-sibling::select"));
-      await select.sendKeys('dark');
-      const bodyClass = await driver.findElement(By.css('body')).getAttribute('class');
-      expect(bodyClass).to.contain('dark-theme');
+    it('TC-BNAV-011: no horizontal scrolling overflow at mobile width', async () => {
+      const noOverflow = await driver.executeScript('return window.innerWidth >= document.documentElement.scrollWidth');
+      expect(noOverflow).to.be.true;
+    });
+  });
+
+  // ==========================================
+  // SUITE 4: SETTINGS PAGE (real Settings.jsx)
+  // ==========================================
+  describe('Settings page', () => {
+    before(async () => { await goToTab(driver, 'Settings'); });
+
+    it('TC-SET-001: header reads "Settings & Account"', async () => {
+      expect(await driver.findElement(By.css('h1')).getText()).to.equal('Settings & Account');
     });
 
-    it('TC-SET-005: Should change theme back to Default (Light) and verify body class clears', async () => {
-      const select = await driver.findElement(By.xpath("//label[contains(text(),'App Color Theme')]/following-sibling::select"));
-      await select.sendKeys('default');
-      const bodyClass = await driver.findElement(By.css('body')).getAttribute('class');
-      expect(bodyClass).to.not.contain('dark-theme');
+    it('TC-SET-002: shows the "Edit Memory Profile" card heading', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Edit Memory Profile']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-SET-006: Should verify milestone alerts toggle checkbox status is checked by default', async () => {
-      const checkbox = await driver.findElement(By.xpath("//span[contains(text(),'Enable remembrance milestone alerts')]/preceding-sibling::input"));
-      expect(await checkbox.isSelected()).to.be.true;
+    it('TC-SET-003: full name field is pre-filled with the real profile name', async () => {
+      const val = await driver.findElement(By.id('settingsFullName')).getAttribute('value');
+      expect(val).to.equal('John Doe');
     });
 
-    it('TC-SET-007: Should verify private vault mode checkbox is checked by default', async () => {
-      const checkbox = await driver.findElement(By.xpath("//span[contains(text(),'Private Vault Mode')]/preceding-sibling::input"));
-      expect(await checkbox.isSelected()).to.be.true;
+    const RELATIONSHIPS = ['Parent', 'Spouse', 'Sibling', 'Child', 'Grandparent', 'Friend', 'Other'];
+    RELATIONSHIPS.forEach((rel, i) => {
+      it(`TC-SET-REL-${i + 1}: settings relationship option "${rel}" is selectable`, async () => {
+        const btn = await driver.findElement(By.xpath(`//button[text()='${rel}']`));
+        await btn.click();
+        expect(await btn.getAttribute('class')).to.contain('is-active');
+      });
     });
 
-    it('TC-SET-008: Should allow editing the memory profile name directly from Settings', async () => {
-      const nameInput = await driver.findElement(By.xpath("//label[text()='Loved One Name']/following-sibling::input"));
-      await nameInput.clear();
-      await nameInput.sendKeys('John Doe Updated');
-      const updateBtn = await driver.findElement(By.xpath("//button[text()='Update Memorial Profile']"));
-      await updateBtn.click();
+    const GENDERS = ['Female', 'Male', 'Other'];
+    GENDERS.forEach((g, i) => {
+      it(`TC-SET-GEN-${i + 1}: settings gender option "${g}" is selectable`, async () => {
+        const buttons = await driver.findElements(By.xpath(`//button[text()='${g}']`));
+        const btn = buttons[buttons.length - 1];
+        await btn.click();
+        expect(await btn.getAttribute('class')).to.contain('is-active');
+      });
     });
 
-    it('TC-SET-009: Should verify profile photo change button exists', async () => {
-      const uploadPhoto = await driver.findElement(By.xpath("//label[contains(text(),'Change Photo')]"));
-      expect(uploadPhoto).to.not.be.null;
+    it('TC-SET-020: updating the full name field reflects the new value', async () => {
+      const input = await driver.findElement(By.id('settingsFullName'));
+      await clearReactInput(driver, input);
+      await input.sendKeys('Eleanor Vance Updated');
+      expect(await input.getAttribute('value')).to.equal('Eleanor Vance Updated');
     });
 
-    it('TC-SET-010: Should verify change photo file input is hidden from plain display', async () => {
-      const fileInput = await driver.findElement(By.xpath("//label[contains(text(),'Change Photo')]/input"));
-      const isVisible = await fileInput.isDisplayed();
-      expect(isVisible).to.be.false;
+    it('TC-SET-021: "Save Profile Updates" button is present and enabled', async () => {
+      const btn = await driver.findElement(By.id('settingsSaveProfileButton'));
+      expect(await btn.isEnabled()).to.be.true;
     });
 
-    it('TC-SET-011: Should allow entering user feedback text', async () => {
-      const textarea = await driver.findElement(By.xpath("//textarea[@placeholder='Help us improve GriefBridge...']"));
-      await textarea.sendKeys('This tool is comforting.');
-      expect(await textarea.getAttribute('value')).to.equal('This tool is comforting.');
+    it('TC-SET-022: saving profile updates dashboard header on return to Home', async () => {
+      await driver.findElement(By.id('settingsSaveProfileButton')).click();
+      // Settings.jsx calls a real native alert("Profile updated successfully!")
+      // on success, which blocks all further WebDriver commands until handled.
+      const alert = await driver.wait(until.alertIsPresent(), 4000);
+      expect(await alert.getText()).to.equal('Profile updated successfully!');
+      await alert.accept();
+      await goToTab(driver, 'Home');
+      const heading = await driver.wait(until.elementLocated(By.css('h1')), 5000);
+      expect((await heading.getText()).toLowerCase()).to.contain('eleanor vance updated');
+      await goToTab(driver, 'Settings');
     });
 
-    it('TC-SET-012: Should submit feedback form and display verification toast', async () => {
-      const submitBtn = await driver.findElement(By.xpath("//button[text()='Submit Feedback']"));
-      await submitBtn.click();
-      const successMsg = await driver.wait(until.elementLocated(By.xpath("//span[text()='Thank you for your feedback!']")), 3000);
-      expect(successMsg).to.not.be.null;
+    it('TC-SET-030: shows the "Send Anonymous Feedback" card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Send Anonymous Feedback']"));
+      expect(el).to.not.be.null;
     });
 
-    it('TC-SET-013: Should render the Log Out button element', async () => {
-      const logoutBtn = await driver.findElement(By.xpath("//button[contains(text(),'Log Out')]"));
-      expect(logoutBtn).to.not.be.null;
+    it('TC-SET-031: feedback submit is disabled with empty feedback text', async () => {
+      expect(await driver.findElement(By.id('settingsSubmitFeedbackButton')).isEnabled()).to.be.false;
     });
 
-    it('TC-SET-014: Should perform Logout click and transition back to Auth screen', async () => {
-      const logoutBtn = await driver.findElement(By.xpath("//button[contains(text(),'Log Out')]"));
-      await logoutBtn.click();
-      const authTitle = await driver.wait(until.elementLocated(By.xpath("//button[text()='Sign In']")), 5000);
-      expect(authTitle).to.not.be.null;
+    it('TC-SET-032: typing feedback text enables the submit button', async () => {
+      await driver.findElement(By.id('settingsFeedbackText')).sendKeys('This app has been a comfort to use.');
+      expect(await driver.findElement(By.id('settingsSubmitFeedbackButton')).isEnabled()).to.be.true;
     });
 
-    it('TC-SET-015: Should verify local storage variables are cleaned up on logout', async () => {
-      const hasSession = await driver.executeScript("return !!localStorage.getItem('supabase.auth.token') || false");
-      expect(hasSession).to.be.false;
+    it('TC-SET-033: submitting feedback shows the thank-you confirmation', async () => {
+      await driver.findElement(By.id('settingsSubmitFeedbackButton')).click();
+      const el = await driver.wait(until.elementLocated(By.xpath("//p[contains(text(),'Thank you for your valuable feedback')]")), 4000);
+      expect(el).to.not.be.null;
+    });
+
+    it('TC-SET-034: feedback field is cleared after successful submission', async () => {
+      const val = await driver.findElement(By.id('settingsFeedbackText')).getAttribute('value');
+      expect(val).to.equal('');
+    });
+
+    it('TC-SET-040: shows the "Switch Profile" card with a Switch button', async () => {
+      const el = await driver.findElement(By.xpath("//h4[text()='Switch Profile']"));
+      expect(el).to.not.be.null;
+      const btn = await driver.findElement(By.xpath("//span[text()='Switch']"));
+      expect(btn).to.not.be.null;
+    });
+
+    it('TC-SET-041: shows the "Sign Out" card with a Sign Out button', async () => {
+      const el = await driver.findElement(By.xpath("//h4[text()='Sign Out']"));
+      expect(el).to.not.be.null;
+      const btn = await driver.findElement(By.xpath("//span[text()='Sign Out']"));
+      expect(btn).to.not.be.null;
+    });
+
+    it('TC-SET-042: clicking "Switch Profile" navigates to the Select Profile screen', async () => {
+      await driver.findElement(By.xpath("//span[text()='Switch']/..")).click();
+      const heading = await driver.wait(until.elementLocated(By.xpath("//h1[text()='Select a Profile']")), 5000);
+      expect(heading).to.not.be.null;
+    });
+
+    it('TC-SET-043: Select Profile screen shows the existing profile as a selectable card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[contains(text(),'Eleanor Vance Updated')]"));
+      expect(el).to.not.be.null;
+    });
+
+    it('TC-SET-044: Select Profile screen shows an "Add New Profile" card', async () => {
+      const el = await driver.findElement(By.xpath("//h3[text()='Add New Profile']"));
+      expect(el).to.not.be.null;
+    });
+
+    it('TC-SET-045: selecting the existing profile card returns to the Dashboard', async () => {
+      await driver.findElement(By.xpath("//h3[contains(text(),'Eleanor Vance Updated')]/..")).click();
+      const heading = await driver.wait(until.elementLocated(By.css('h1')), 5000);
+      expect(heading).to.not.be.null;
     });
   });
 });

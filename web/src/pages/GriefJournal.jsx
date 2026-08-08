@@ -147,6 +147,7 @@ export default function GriefJournal({ token, user, profile }) {
       {/* Write New Entry */}
       <form onSubmit={handleSaveEntry} className="card-tactile" style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '24px' }}>
         <textarea
+          id="journalEntryTextarea"
           className="input-premium"
           rows={4}
           placeholder="Write your journal entry..."
@@ -202,6 +203,7 @@ export default function GriefJournal({ token, user, profile }) {
         </div>
 
         <button
+          id="journalSaveButton"
           type="submit"
           className="btn-premium"
           disabled={!entryText.trim() || isLoading}

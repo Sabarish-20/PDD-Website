@@ -127,7 +127,17 @@ app.post('/rest/v1/:table', (req, res) => {
     inserted.push(newRecord);
   });
 
-  // Respond with the appropriate representation based on headers
+  // Respond with the appropriate representation based on headers.
+  // supabase-js's .single()/.maybeSingle() sends
+  // Accept: application/vnd.pgrst.object+json to request a single JSON object
+  // back instead of an array, even when the insert body itself was an array
+  // of one item (e.g. `.insert([record]).select().single()`, used throughout
+  // the app). Without honoring this header, the client receives `[record]`
+  // instead of `record`, silently breaking every field read off the result
+  // (e.g. `profile.full_name` on an array is undefined).
+  if (req.headers['accept'] === 'application/vnd.pgrst.object+json') {
+    return res.status(201).json(inserted[0]);
+  }
   res.status(201).json(Array.isArray(inputData) ? inserted : inserted[0]);
 });
 
@@ -181,6 +191,18 @@ app.delete('/rest/v1/:table', (req, res) => {
 // Root endpoint status check
 app.get('/', (req, res) => {
   res.status(200).json({ status: 'Mock Supabase Server Running', port });
+});
+
+// Test-only utility endpoint: resets the in-memory database to a clean slate.
+// Used by automated test suites (Selenium/Appium) to get isolated state between
+// test files without needing to restart the whole server process each time.
+// Intentionally NOT part of the Supabase-mimicking /auth or /rest/v1 surface.
+app.post('/_test/reset', (req, res) => {
+  db.profiles = [];
+  db.memories = [];
+  db.journal_entries = [];
+  db.collaborators = [];
+  res.status(200).json({ reset: true });
 });
 
 app.listen(port, () => {

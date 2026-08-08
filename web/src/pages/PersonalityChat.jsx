@@ -212,6 +212,7 @@ export default function PersonalityChat({ profile, memories }) {
         </label>
         
         <input
+          id="chatInput"
           type="text"
           className="input-premium"
           placeholder="Share your thoughts..."
@@ -222,6 +223,7 @@ export default function PersonalityChat({ profile, memories }) {
         />
 
         <button
+          id="chatSendButton"
           type="submit"
           className="btn-premium"
           disabled={(!inputText.trim() && !attachment) || isTyping}

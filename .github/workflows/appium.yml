@@ -1,0 +1,46 @@
+name: Appium Testing Suite
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  run-appium-tests:
+    name: 📱 Run Appium Tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: 📥 Checkout Code
+        uses: actions/checkout@v4
+
+      - name: 🟢 Setup Node.js (v20)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 📦 Install Root Dependencies
+        run: |
+          npm config set legacy-peer-deps true
+          npm install --legacy-peer-deps
+
+      - name: 📦 Install E2E Test Dependencies
+        run: |
+          cd e2e-tests
+          npm config set legacy-peer-deps true
+          npm install --legacy-peer-deps
+
+      - name: 📊 Execute Appium Suite & Generate Excel Report
+        run: |
+          cd e2e-tests
+          node run-tests.js --category appium
+
+      - name: 💾 Upload Appium Excel Test Report as Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: appium-test-report
+          path: e2e-tests/reports/Appium_Test_Report.xlsx
+          retention-days: 30

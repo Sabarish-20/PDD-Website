@@ -7,7 +7,9 @@
   "scripts": {
     "test:web": "mocha selenium-web/tests/**/*.test.js --timeout 30000 --exit",
     "test:mobile": "mocha appium-mobile/tests/**/*.test.js --timeout 30000 --exit",
-    "test:load": "node load-test.js"
+    "test:functional": "mocha functional-tests/**/*.test.js --timeout 15000 --exit",
+    "test:load": "node load-test.js",
+    "test:load-cases": "mocha load-tests/**/*.test.js --timeout 20000 --exit"
   },
   "dependencies": {
     "cors": "^2.8.5",

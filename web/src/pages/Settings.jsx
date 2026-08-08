@@ -123,6 +123,7 @@ export default function Settings({ profile, onSignOut, onSwitchProfile, onProfil
               Full Name
             </label>
             <input
+              id="settingsFullName"
               type="text"
               className="input-premium"
               value={fullName}
@@ -194,7 +195,7 @@ export default function Settings({ profile, onSignOut, onSwitchProfile, onProfil
             />
           </div>
 
-          <button type="submit" className="btn-premium" disabled={isUpdatingProfile} style={{ alignSelf: 'flex-start', padding: '10px 20px' }}>
+          <button id="settingsSaveProfileButton" type="submit" className="btn-premium" disabled={isUpdatingProfile} style={{ alignSelf: 'flex-start', padding: '10px 20px' }}>
             {isUpdatingProfile ? "Updating..." : "Save Profile Updates"}
           </button>
         </form>
@@ -206,6 +207,7 @@ export default function Settings({ profile, onSignOut, onSwitchProfile, onProfil
           Send Anonymous Feedback
         </h3>
         <textarea
+          id="settingsFeedbackText"
           className="input-premium"
           rows={3}
           placeholder="Let us know how we can improve your GriefBridge experience..."
@@ -218,7 +220,7 @@ export default function Settings({ profile, onSignOut, onSwitchProfile, onProfil
             Thank you for your valuable feedback!
           </p>
         )}
-        <button type="submit" className="btn-premium-secondary" disabled={!feedback.trim()} style={{ alignSelf: 'flex-start' }}>
+        <button id="settingsSubmitFeedbackButton" type="submit" className="btn-premium-secondary" disabled={!feedback.trim()} style={{ alignSelf: 'flex-start' }}>
           Submit Feedback
         </button>
       </form>
